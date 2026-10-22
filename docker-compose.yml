@@ -37,6 +37,24 @@ services:
       <<: *healthcheck-defaults
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health')"]
 
+  # Одноразовый сервис: миграции и идемпотентный сид до старта api и worker.
+  # Отдельно, а не в api, чтобы при --scale api/worker миграции не запускались параллельно.
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command:
+      - sh
+      - -ec
+      - |
+        if [ -f alembic.ini ]; then alembic upgrade head; else echo "alembic.ini нет, миграции пропущены"; fi
+        if [ -f app/seed.py ]; then python -m app.seed; else echo "app/seed.py нет, сид пропущен"; fi
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   api:
     build:
       context: .
@@ -48,8 +66,8 @@ services:
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       mocks:
         condition: service_healthy
     healthcheck:
@@ -66,8 +84,8 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       MOCKS_URL: http://mocks:8090
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       mocks:
         condition: service_healthy
     healthcheck:

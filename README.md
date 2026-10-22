@@ -1,25 +1,82 @@
-# smart-credit-cabinet
+# Умный кредитный кабинет предпринимателя
 
-Умный кредитный кабинет предпринимателя — Альфа-Хакатон 2026.
+Прототип цифрового кредитного конвейера для малого и микробизнеса — Альфа-Будущее Хакатон 2026.
 
-> Скелет README. Полную версию по чек-листу ТЗ собирает капитан к вс 25.10.
+Предприниматель без финансовой экспертизы проходит путь от потребности до денег и всегда понимает, что происходит. Сотрудник банка видит заявку с полным контекстом и автоматической оценкой и принимает решение там, где автоматика не справляется.
+
+> **Статус:** в разработке. Разделы с пометкой TODO заполняют их владельцы до вс 25.10.
 
 ## Быстрый старт
 
 Нужны Docker 24+ с Compose v2.
 
 ```bash
+git clone https://github.com/NadoPodumat7/smart-credit-cabinet.git
+cd smart-credit-cabinet
 cp .env.example .env
 docker compose up -d --build --wait
 ```
 
-| Сервис | Адрес | Что это |
-|---|---|---|
-| api | http://localhost:8000/docs | Кредитный API, Swagger |
-| mocks | http://localhost:8090/docs | Моки внешних источников |
-| postgres | localhost:5433 | БД, учётка из `.env` |
+После запуска откройте:
+
+| Что | Адрес |
+|---|---|
+| Кабинет клиента | http://localhost:3000 — TODO (Frontend, Platform) |
+| Кабинет сотрудника | http://localhost:3000/bank — TODO (Frontend, Platform) |
+| Swagger кредитного API | http://localhost:8000/docs |
+| Swagger моков внешних систем | http://localhost:8090/docs |
+| PostgreSQL | localhost:5433, учётка из `.env` |
+| Grafana (профиль `observability`) | TODO (Platform) |
 
 Остальные команды — `make help`.
+
+Публичный стенд: TODO (Platform)
+
+## Требования к окружению
+
+TODO (Platform): Docker ≥ 24, Docker Compose v2, свободная RAM, свободные порты 8000, 8090, 5433. Для профиля `ai` — RAM/GPU.
+
+## Учётные записи
+
+| Логин | Пароль | Роль | Персона |
+|---|---|---|---|
+| client.green | TODO | Клиент | ООО «Северный ветер» — автоодобрение |
+| client.yellow | TODO | Клиент | ИП Котова А. С. — контрпредложение |
+| client.info | TODO | Клиент | ООО «Мебельная мастерская Дубрава» — дозапрос |
+| client.manual | TODO | Клиент | ООО «ТехноПром Логистик» — ручная проверка |
+| client.red | TODO | Клиент | ООО «Стройресурс-Урал» — отказ |
+| underwriter | TODO | Андеррайтер | — |
+| admin | TODO | Администратор политики | — |
+
+Все компании и данные вымышленные: [`data/personas.yaml`](data/personas.yaml).
+
+## Сценарий проверки за 15 минут
+
+TODO (капитан): короткая версия [`docs/test-scenarios.md`](docs/test-scenarios.md) — TS-01, TS-02, TS-04, TS-06.
+
+## Архитектура
+
+TODO (Platform): C4-диаграмма (контекст и контейнеры) — [`docs/architecture.md`](docs/architecture.md).
+
+TODO (Backend Core): диаграмма состояний заявки и маппинг статусов — [`docs/state-machine.md`](docs/state-machine.md); ER-модель — [`docs/data-model.md`](docs/data-model.md).
+
+TODO (Risk & AI): скоринг, движок решения, валидация модели — [`docs/risk-model.md`](docs/risk-model.md).
+
+События конвейера — [`docs/events.md`](docs/events.md).
+
+## Компоненты
+
+| Сервис | Что делает | Технологии |
+|---|---|---|
+| frontend | Кабинеты клиента и сотрудника | React, TypeScript, Vite, Ant Design |
+| api | Кредитное API, state machine, RBAC, аудит | Python 3.12, FastAPI, SQLAlchemy 2, Alembic |
+| worker | Обогащение, скоринг, решение, таймеры (outbox) | Тот же образ, что api |
+| mocks | Смоделированные ЕГРЮЛ/ЕГРИП, «Прозрачный бизнес», БКИ, ФССП, КАД, ЕФРСБ, стоп-лист, обороты, АБС | FastAPI |
+| postgres | Заявки, история, аудит, outbox | PostgreSQL 16 |
+| ollama (профиль `ai`) | Объяснение решения простым языком | Модель с открытыми весами |
+| prometheus, grafana (профиль `observability`) | Метрики и дашборд | — |
+
+TODO (Platform): авторизация — Keycloak или JWT внутри API.
 
 ## Структура репозитория
 
@@ -29,9 +86,23 @@ docker compose up -d --build --wait
 | `frontend/` | Кабинет клиента и кабинет сотрудника | Frontend & UX |
 | `mocks/` | Моки ЕГРЮЛ/ЕГРИП, «Прозрачного бизнеса», БКИ, ФССП, КАД, ЕФРСБ, стоп-листа, оборотов, АБС | Platform |
 | `risk/` | Признаки, скоринг, движок решения | Risk & AI |
+| `copy/` | `ru.json` — тексты статусов, подсказок и reason codes | Капитан |
 | `data/` | `personas.yaml` — демо-компании, единый источник для моков, тестов и демо | Risk & AI + капитан |
 | `docs/` | Архитектура, события, исследование, сценарии | все |
 | `deploy/` | Стенд: Caddy, конфигурация VM | Platform |
+
+## Переменные окружения
+
+TODO (Platform): таблица из `.env.example` — имя, назначение, значение по умолчанию.
+
+## API
+
+- OpenAPI: [`backend/openapi.yaml`](backend/openapi.yaml), Swagger UI — http://localhost:8000/docs
+- Коллекция запросов: TODO (`docs/collection/`)
+
+## Тесты
+
+`make test` — тесты backend и mocks. TODO: e2e на Playwright, описание CI в GitHub Actions.
 
 ## Разработка без Docker
 
@@ -51,3 +122,24 @@ uvx pre-commit install                # хуки перед коммитом
 - `main` защищена: только через PR, одно ревью, зелёный CI.
 - Контракты (`backend/openapi.yaml`, `risk/features.py`, `risk/api.py`, `data/personas.yaml`, `docs/events.md`, `copy/ru.json`) меняются только с ревью потребителя.
 - ИНН демо-компаний не копируются в код — только из `data/personas.yaml`.
+
+## Исследование и продуктовые решения
+
+[`docs/research.md`](docs/research.md): JTBD, CustDev, story map, MoSCoW/RICE, границы процесса. Архитектурные решения — [`docs/decisions.md`](docs/decisions.md).
+
+## Ограничения прототипа
+
+- Внешние системы (ЕГРЮЛ, БКИ, ФССП и др.) смоделированы — см. THIRD_PARTY_NOTICES.
+- Подписание — кодом в интерфейсе, без SMS и ЭП. Выдача — через мок АБС.
+- Данные синтетические; риск-модель обучена на синтетике и показывает методологию, а не предсказательную силу.
+- TODO: остальное.
+
+## Команда
+
+| Роль | Участник |
+|---|---|
+| Капитан, Product & Delivery | TODO |
+| Backend Core | TODO |
+| Pipeline & Platform | TODO |
+| Frontend & UX | TODO |
+| Risk & AI | TODO |

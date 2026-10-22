@@ -1,46 +1,230 @@
-# ЧЕРНОВИК. Финальную версию отдают Risk & AI + капитан (чт 22.10, 13:00).
-# Единственный источник данных о демо-компаниях: его читают моки, тесты и демо.
-# ИНН и ОГРН синтетические, с валидными контрольными суммами (регион 99).
+# Демо-персоны «Умного кредитного кабинета».
+# Единый источник правды для моков (Platform), тестов (Backend Core, Risk & AI),
+# интерфейса (Frontend) и демо (капитан). ИНН и ОГРН нигде в коде не копируем — читаем отсюда.
 #
-# Структура: один блок на внешний источник — так моки отдают ответ без логики.
+# Все компании и люди вымышленные. ИНН/ОГРН/ОГРНИП сгенерированы случайно,
+# контрольные суммы валидны по алгоритму ФНС.
+#
+# Структура: `inn` на верхнем уровне и по одному блоку на внешний источник
+# (egrul, pb, bki, fssp, kad, efrsb, sanctions, turnover) — моки отдают блок как есть.
+# `application` — что клиент вводит в анкете, `expected` — ожидаемый исход для тестов и демо.
+#
+# Денежные суммы — в рублях. Периоды — в месяцах.
+# Ожидаемые баллы посчитаны по scorecard v1 из исследования (раздел B7, максимум 500).
+# Ставки не фиксируем: их считает policy/v1.yaml (ключевая ставка + спред + премия за риск).
+
+version: 1
 
 personas:
+
+  # 1. «Зелёная» — автоодобрение
   - id: green
     title: "Зелёная — автоодобрение"
-    expected_outcome: APPROVED
-    inn: "9909123454"
+    login: client.green          # учётка клиента, пароль в README
+    inn: "7743158819"
     egrul:
-      ogrn: "1219900123453"
-      kpp: "990901001"
-      name: "ООО «Зелёный сад»"
-      short_name: "ООО «Зелёный сад»"
+      type: LLC                  # LLC = ООО, IE = ИП
+      name: "ООО «Северный ветер»"
+      ogrn: "1227739986980"
+      kpp: "774301001"
+      registration_date: "2022-03-15"   # ~4,5 года
       status: ACTIVE
-      registration_date: "2022-03-15"
-      address: "г. Москва, ул. Синтетическая, д. 1"
-      director: "Иванова Анна Сергеевна"
-      founders: ["Иванова Анна Сергеевна"]
-      okved_main: "56.10"
-      okved_name: "Деятельность ресторанов и услуги по доставке продуктов питания"
-    pb:
-      mass_address: false
-      mass_director: false
-      unreliable_info: false
-      tax_debt_rub: 0
-      employees: 24
-    bki:
-      has_history: true
-      active_loans: 1
-      monthly_payments_rub: 150000
-      max_overdue_days: 0
-      inquiries_30d: 1
-    fssp:
-      proceedings: []
-    kad:
-      cases: []
-    efrsb:
-      bankruptcy: false
-    sanctions:
-      hit: false
-    turnover:
-      avg_monthly_rub: 3000000
-      months: 12
+      okved: "62.01"             # разработка ПО
+      okved_risk: LOW
+      director: "Миронов Олег Петрович"
+      address: "г. Москва, ул. Вымышленная, д. 1"
+    pb: { mass_address: false, mass_director: false, unreliable: false, tax_debt: 0 }
+    bki: { history: CLEAN, current_monthly_payments: 150000, overdue_days_max: 0, requests_30d: 1 }
+    fssp: { proceedings: 0 }
+    kad: { claims_sum: 0 }
+    efrsb: { records: false }
+    sanctions: { hit: false }
+    turnover: { avg_monthly: 3000000, months_analyzed: 12 }
+    application:
+      product: EXPRESS           # экспресс-кредит без залога
+      amount: 3000000
+      term_months: 24
+      purpose: "Пополнение оборотных средств"
+      declared_monthly_revenue: 3100000
+    expected:
+      score: 485                 # 70+55+80+90+40+40+30+40+20+20
+      rating: A
+      decision: APPROVED
+      decision_type: AUTO
+      reason_codes: []
+      statuses: [DRAFT, SUBMITTED, VALIDATING, ENRICHING, SCORING, DECISION, APPROVED,
+                 OFFER_ACCEPTED, SIGNING, SIGNED, DISBURSING, DISBURSED]
+      notes: "Нагрузка (150 000 + ~156 000) / 3 000 000 ≈ 10%. Лимит min(30 млн; 3 × 3 млн × 1,0) = 9 млн ≥ 3 млн."
+
+  # 2. «Жёлтая» — контрпредложение
+  - id: yellow
+    title: "Жёлтая — контрпредложение"
+    login: client.yellow
+    inn: "771579730908"
+    egrul:
+      type: IE
+      name: "ИП Котова Анна Сергеевна"
+      ogrnip: "325771141707539"
+      registration_date: "2025-08-04"   # ~14 месяцев
+      status: ACTIVE
+      okved: "56.10"             # ресторан, кафе (не 47 — зонтичное поручительство доступно)
+      okved_risk: MEDIUM
+      director: "Котова Анна Сергеевна"
+      address: "г. Москва, ул. Придуманная, д. 7"
+    pb: { mass_address: false, mass_director: false, unreliable: false, tax_debt: 0 }
+    bki: { history: OVERDUE_LT30, current_monthly_payments: 250000, overdue_days_max: 12, requests_30d: 3 }
+    fssp: { proceedings: 0 }
+    kad: { claims_sum: 0 }
+    efrsb: { records: false }
+    sanctions: { hit: false }
+    turnover: { avg_monthly: 900000, months_analyzed: 12 }
+    application:
+      product: EXPRESS
+      amount: 2500000
+      term_months: 24
+      purpose: "Ремонт и оборудование кухни"
+      declared_monthly_revenue: 950000
+    expected:
+      score: 290                 # 45+30+20+30+40+40+30+25+10+20
+      rating: C
+      decision: COUNTER_OFFER
+      decision_type: AUTO
+      reason_codes: [HIGH_DEBT_LOAD, BKI_DELINQUENCY_LT30, BUSINESS_AGE_SHORT]
+      counter_offers:            # 2–3 карточки на экране результата
+        - { product: EXPRESS, amount: 1600000, term_months: 24, note: "Сумма в пределах лимита" }
+        - { product: EXPRESS, amount: 1600000, term_months: 36, note: "Тот же лимит, платёж ниже (~64 тыс./мес)" }
+        - { product: EXPRESS, amount: 2500000, term_months: 36, guarantee: UMBRELLA_MSP, note: "Полная сумма с зонтичным поручительством Корпорации МСП" }
+      statuses: [DRAFT, SUBMITTED, VALIDATING, ENRICHING, SCORING, DECISION, COUNTER_OFFER,
+                 OFFER_ACCEPTED, SIGNING, SIGNED, DISBURSING, DISBURSED]
+      notes: "Нагрузка (250 000 + ~134 000) / 900 000 ≈ 43% > 40%. Лимит min(30 млн; 3 × 0,9 млн × 0,6 = 1,62 млн; ~2,05 млн по нагрузке) = 1,62 млн."
+
+  # 3. «Дозапрос» — выручка в анкете расходится с оборотами
+  - id: info_request
+    title: "Дозапрос — расхождение выручки"
+    login: client.info
+    inn: "5024645568"
+    egrul:
+      type: LLC
+      name: "ООО «Мебельная мастерская Дубрава»"
+      ogrn: "1245081518846"
+      kpp: "502401001"
+      registration_date: "2024-04-10"   # ~2,5 года
+      status: ACTIVE
+      okved: "46.90"             # неспециализированная оптовая торговля
+      okved_risk: MEDIUM
+      director: "Белов Игорь Андреевич"
+      address: "Московская обл., г. Красногорск, ул. Условная, д. 3"
+    pb: { mass_address: false, mass_director: false, unreliable: false, tax_debt: 0 }
+    bki: { history: CLEAN, current_monthly_payments: 80000, overdue_days_max: 0, requests_30d: 2 }
+    fssp: { proceedings: 0 }
+    kad: { claims_sum: 0 }
+    efrsb: { records: false }
+    sanctions: { hit: false }
+    turnover: { avg_monthly: 900000, months_analyzed: 12 }   # в Альфе только часть оборотов
+    application:
+      product: EXPRESS
+      amount: 2000000
+      term_months: 24
+      purpose: "Закупка материалов под контракт"
+      declared_monthly_revenue: 2000000
+    info_request:
+      reason_code: TURNOVER_MISMATCH
+      requested: "Выписка по счёту в другом банке за 6 месяцев"
+      due_days: 3
+      client_answer:             # что клиент загружает в демо
+        document: "Выписка из другого банка"
+        additional_monthly_turnover: 1100000   # итого 2 000 000 — расхождение < 20%
+    expected:
+      first_pass: { decision: INFO_REQUESTED, reason_codes: [TURNOVER_MISMATCH] }   # (2,0 − 0,9) / 2,0 = 55% > 50%
+      score_after_answer: 445    # 45+55+80+90+40+40+30+25+20+20
+      rating: A
+      decision: APPROVED
+      decision_type: AUTO
+      statuses: [DRAFT, SUBMITTED, VALIDATING, ENRICHING, SCORING, DECISION, INFO_REQUESTED,
+                 VALIDATING, ENRICHING, SCORING, DECISION, APPROVED,
+                 OFFER_ACCEPTED, SIGNING, SIGNED, DISBURSING, DISBURSED]
+
+  # 4. «Ручная» — сумма выше лимита автоматического решения
+  - id: manual
+    title: "Ручная — решение андеррайтера"
+    login: client.manual
+    inn: "7810472942"
+    egrul:
+      type: LLC
+      name: "ООО «ТехноПром Логистик»"
+      ogrn: "1207805576164"
+      kpp: "781001001"
+      registration_date: "2020-02-20"   # ~6,5 лет
+      status: ACTIVE
+      okved: "49.41"             # грузовые перевозки
+      okved_risk: MEDIUM
+      director: "Сафронова Елена Викторовна"
+      address: "г. Санкт-Петербург, пр. Несуществующий, д. 12"
+    pb: { mass_address: false, mass_director: false, unreliable: false, tax_debt: 0 }
+    bki: { history: CLEAN, current_monthly_payments: 1200000, overdue_days_max: 0, requests_30d: 1 }
+    fssp: { proceedings: 0 }
+    kad: { claims_sum: 0 }
+    efrsb: { records: false }
+    sanctions: { hit: false }
+    turnover: { avg_monthly: 12000000, months_analyzed: 12 }
+    application:
+      product: DEVELOPMENT       # кредит на развитие с обеспечением
+      amount: 25000000
+      term_months: 60
+      purpose: "Покупка 5 грузовых автомобилей"
+      collateral: { type: VEHICLES, value: 32000000 }
+      declared_monthly_revenue: 12500000
+    expected:
+      score: 485                 # 70+70+80+90+40+40+30+25+20+20
+      rating: A
+      decision: MANUAL_REVIEW
+      reason_codes: [AMOUNT_OVER_AUTO_LIMIT]   # 25 млн > 10 млн
+      underwriter_action: "Дозапрос ПТС на технику → ответ клиента → одобрение"
+      final_decision: APPROVED
+      decision_type: MANUAL
+      statuses: [DRAFT, SUBMITTED, VALIDATING, ENRICHING, SCORING, DECISION, MANUAL_REVIEW,
+                 INFO_REQUESTED, VALIDATING, MANUAL_REVIEW, APPROVED,
+                 OFFER_ACCEPTED, SIGNING, SIGNED, DISBURSING, DISBURSED]
+      notes: "Нагрузка (1,2 млн + ~0,64 млн) / 12 млн ≈ 15%."
+
+  # 5. «Красная» — стоп-фактор, отказ
+  - id: red
+    title: "Красная — отказ по стоп-фактору"
+    login: client.red
+    inn: "6658987161"
+    egrul:
+      type: LLC
+      name: "ООО «Стройресурс-Урал»"
+      ogrn: "1216689768460"
+      kpp: "665801001"
+      registration_date: "2021-09-01"
+      status: ACTIVE
+      okved: "41.20"             # строительство зданий
+      okved_risk: HIGH
+      director: "Гордеев Павел Николаевич"
+      address: "г. Екатеринбург, ул. Примерная, д. 5"
+    pb: { mass_address: false, mass_director: false, unreliable: false, tax_debt: 350000 }
+    bki: { history: OVERDUE_30P, current_monthly_payments: 600000, overdue_days_max: 45, requests_30d: 7 }
+    fssp: { proceedings: 2 }
+    kad: { claims_sum: 4200000 }
+    efrsb: { records: true, type: "Сообщение о намерении кредитора обратиться с заявлением о банкротстве" }
+    sanctions: { hit: false }
+    turnover: { avg_monthly: 1800000, months_analyzed: 12 }
+    application:
+      product: EXPRESS
+      amount: 5000000
+      term_months: 36
+      purpose: "Пополнение оборотных средств"
+      declared_monthly_revenue: 2500000
+    expected:
+      decision: REJECTED
+      decision_type: AUTO
+      stop_factor: BANKRUPTCY_EFRSB          # срабатывает до скоринга
+      reason_codes: [BANKRUPTCY_EFRSB, BKI_DELINQUENCY_30P, FSSP_PROCEEDINGS]
+      statuses: [DRAFT, SUBMITTED, VALIDATING, ENRICHING, SCORING, DECISION, REJECTED]
+      notes: "Экран отказа показывает причины простым языком и шаги: урегулировать требования кредиторов, вернуться после снятия записи."
+
+# Хаос-сценарий для демо (не отдельная персона):
+# включить падение БКИ (POST /admin/chaos) → подать заявку «зелёной» →
+# статус ENRICHMENT_PENDING, клиент видит «Ждём ответ кредитного бюро» →
+# выключить хаос → конвейер сам продолжает → APPROVED.
