@@ -96,7 +96,35 @@ class DisbursementRequest(BaseModel):
     amount_rub: int
 
 
+# Выданные кредиты по заявке: повтор выдачи (ретрай после таймаута) не создаёт второй кредит.
+_loans: dict[str, str] = {}
+
+
 @app.post("/abs/loans", tags=["АБС"])
 async def abs_loans(req: DisbursementRequest) -> dict[str, Any]:
     await _latency()
-    return {"loan_id": str(uuid.uuid4()), "status": "DISBURSED", **req.model_dump()}
+    loan_id = _loans.setdefault(req.application_id, str(uuid.uuid4()))
+    return {"loan_id": loan_id, "status": "DISBURSED", **req.model_dump()}
+
+
+class StatementRequest(BaseModel):
+    inn: str
+    document_id: str
+
+
+@app.post("/statements/analyze", tags=["Анализ выписки"])
+async def analyze_statement(req: StatementRequest) -> dict[str, Any]:
+    """Разбор выписки из другого банка: сколько оборотов в месяц проходит мимо нашего счёта.
+
+    Ответ — из personas.yaml → info_request.client_answer (сценарий «Дозапрос», TS-03).
+    """
+    await _latency()
+    persona = personas.get(req.inn)
+    if persona is None:
+        raise HTTPException(status_code=404, detail=f"ИНН {req.inn} не найден")
+    answer = (persona.get("info_request") or {}).get("client_answer") or {}
+    return {
+        "inn": req.inn,
+        "document_id": req.document_id,
+        "additional_monthly_turnover": answer.get("additional_monthly_turnover", 0),
+    }

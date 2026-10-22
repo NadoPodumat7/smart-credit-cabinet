@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Base, Product, User, UserRole
+from app.security import hash_password, verify_password
 from risk.products import PRODUCTS
 
 log = logging.getLogger("seed")
@@ -51,25 +52,30 @@ def client_users(personas: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
-def upsert[M: Base](session: Session, model: type[M], key: str, values: dict[str, Any]) -> bool:
-    """Создаёт или обновляет запись по естественному ключу. True, если запись новая."""
+def upsert[M: Base](session: Session, model: type[M], key: str, values: dict[str, Any]) -> tuple[M, bool]:
+    """Создаёт или обновляет запись по естественному ключу. Возвращает (запись, новая ли)."""
     column = getattr(model, key)
     obj = session.scalars(select(model).where(column == values[key])).one_or_none()
     if obj is None:
-        session.add(model(**values))
-        return True
+        obj = model(**values)
+        session.add(obj)
+        return obj, True
     for field, value in values.items():
         setattr(obj, field, value)
-    return False
+    return obj, False
 
 
-def seed(session: Session, personas: list[dict[str, Any]]) -> dict[str, int]:
+def seed(session: Session, personas: list[dict[str, Any]], demo_password: str = "demo") -> dict[str, int]:  # noqa: S107
     """Заливает продукты и учётки, возвращает число созданных записей по таблицам."""
     created = {"products": 0, "users": 0}
     for product in PRODUCTS:
-        created["products"] += upsert(session, Product, "code", product)
-    for user in STAFF + client_users(personas):
-        created["users"] += upsert(session, User, "login", {"org_inn": None, **user})
+        created["products"] += upsert(session, Product, "code", product)[1]
+    for values in STAFF + client_users(personas):
+        user, is_new = upsert(session, User, "login", {"org_inn": None, **values})
+        created["users"] += is_new
+        # Хэш с солью меняется при каждом вычислении — перехэшируем, только если пароль сменили.
+        if not verify_password(demo_password, user.password_hash):
+            user.password_hash = hash_password(demo_password)
     session.flush()
     return created
 
@@ -82,7 +88,7 @@ def main() -> None:
     path = personas_path()
     personas = load_personas(path)
     with Session(engine) as session, session.begin():
-        created = seed(session, personas)
+        created = seed(session, personas, settings.demo_password)
     log.info(
         "seed done: personas from %s, products %d (new %d), users %d (new %d)",
         path,

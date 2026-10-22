@@ -10,3 +10,14 @@ ignore = ["S101", "S311"]  # assert в тестах; random в моках не �
 
 [lint.isort]
 known-first-party = ["app", "risk"]
+
+[lint.flake8-bugbear]
+# Depends(...) и прочие маркеры в аргументах по умолчанию — штатная идиома FastAPI.
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.Query",
+    "fastapi.Header",
+    "fastapi.File",
+    "fastapi.Form",
+    "fastapi.Body",
+]

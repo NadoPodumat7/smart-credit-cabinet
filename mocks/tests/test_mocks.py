@@ -43,6 +43,24 @@ def test_unknown_inn_is_404() -> None:
     assert client.get("/egrul/0000000000").status_code == 404
 
 
+def test_abs_loans_idempotent_by_application() -> None:
+    inn = next(iter(personas.load()))
+    body = {"application_id": "app-1", "inn": inn, "amount_rub": 1_000_000}
+    first = client.post("/abs/loans", json=body).json()
+    again = client.post("/abs/loans", json=body).json()
+    assert first["loan_id"] == again["loan_id"]
+    other = client.post("/abs/loans", json={**body, "application_id": "app-2"}).json()
+    assert other["loan_id"] != first["loan_id"]
+
+
+def test_statement_analysis_uses_persona_answer() -> None:
+    persona = next(p for p in personas.load().values() if p.get("info_request"))
+    expected = persona["info_request"]["client_answer"]["additional_monthly_turnover"]
+    r = client.post("/statements/analyze", json={"inn": persona["inn"], "document_id": "d-1"})
+    assert r.status_code == 200
+    assert r.json()["additional_monthly_turnover"] == expected
+
+
 def test_bki_requires_consent() -> None:
     inn = next(iter(personas.load()))
     assert client.post("/bki/report", json={"inn": inn}).status_code == 403
