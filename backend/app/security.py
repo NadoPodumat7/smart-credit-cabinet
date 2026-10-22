@@ -21,7 +21,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.config import settings
 from app.errors import ApiError
-from app.models import ActorType, User, UserRole
+from app.models import ActorType, OrgRole, User, UserRole
 from app.state_machine import Actor
 
 ALGORITHM = "HS256"
@@ -55,6 +55,7 @@ class CurrentUser:
     full_name: str
     role: UserRole
     org_inn: str | None
+    org_role: OrgRole | None = None
 
     @property
     def actor(self) -> Actor:
@@ -69,6 +70,7 @@ def create_token(user: User) -> str:
         "name": user.full_name,
         "role": user.role,
         "org_inn": user.org_inn,
+        "org_role": user.org_role,
         "iat": now,
         "exp": now + settings.jwt_ttl_seconds,
     }
@@ -86,6 +88,7 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bearer)) 
             full_name=claims["name"],
             role=UserRole(claims["role"]),
             org_inn=claims.get("org_inn"),
+            org_role=OrgRole(claims["org_role"]) if claims.get("org_role") else None,
         )
     except (jwt.PyJWTError, KeyError, ValueError) as exc:
         raise ApiError(401, "UNAUTHORIZED", "Токен недействителен или истёк") from exc
@@ -100,6 +103,27 @@ def require_role(*roles: UserRole) -> Callable[..., CurrentUser]:
         return user
 
     return dependency
+
+
+# Что клиент может делать с заявкой в зависимости от роли в организации.
+# Та же таблица фильтрует available_actions — кнопки и проверки не расходятся.
+ORG_ACTIONS: dict[OrgRole, frozenset[str]] = {
+    OrgRole.ACCOUNTANT: frozenset({"EDIT", "CANCEL", "ANSWER_INFO_REQUEST"}),
+    OrgRole.AUTHORIZED: frozenset({"EDIT", "CANCEL", "ANSWER_INFO_REQUEST", "SUBMIT"}),
+    OrgRole.OWNER: frozenset(
+        {"EDIT", "CANCEL", "ANSWER_INFO_REQUEST", "SUBMIT", "ACCEPT_OFFER", "DECLINE_OFFERS", "SIGN"}
+    ),
+}
+
+
+def org_allows(org_role: OrgRole | str | None, action: str) -> bool:
+    """Без роли в организации (старые токены, сотрудники банка) ограничений нет."""
+    return org_role is None or action in ORG_ACTIONS[OrgRole(org_role)]
+
+
+def require_org_action(user: CurrentUser, action: str) -> None:
+    if user.role == UserRole.CLIENT and not org_allows(user.org_role, action):
+        raise ApiError(403, "FORBIDDEN", "Это действие доступно только руководителю организации")
 
 
 def mask_pd(value: str | None, keep_start: int = 2, keep_end: int = 2) -> str | None:

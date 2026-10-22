@@ -6,12 +6,14 @@ import pytest
 
 from app import seed
 from app.pipeline import risk
+from app.policy import PolicyParams
 from risk.products import PRODUCTS
 
 PRODUCTS_BY_CODE = {p["code"]: p for p in PRODUCTS}
 PERSONAS = {p["id"]: p for p in seed.load_personas(seed.personas_path())}
 TODAY = date(2026, 10, 23)
-KEY_RATE = 16.5
+POLICY = PolicyParams().model_dump()
+KEY_RATE = POLICY["key_rate_pct"]
 SOURCE_KEYS = {
     "EGRUL": "egrul",
     "PB": "pb",
@@ -38,7 +40,7 @@ def run(persona: dict, extra_turnover: int = 0):
         application, sources, product, key_rate_pct=KEY_RATE, today=TODAY, extra_turnover_rub=extra_turnover
     )
     score = risk.score(features)
-    return score, risk.decide(application, features, score, product, key_rate_pct=KEY_RATE)
+    return score, risk.decide(application, features, score, product, policy=POLICY)
 
 
 @pytest.mark.parametrize("pid", ["green", "yellow", "manual"])

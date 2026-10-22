@@ -5,7 +5,7 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app import seed
-from app.models import Product, User, UserRole
+from app.models import OrgRole, Product, User, UserRole
 
 
 @pytest.fixture
@@ -31,18 +31,19 @@ def count(engine: Engine, model) -> int:
 def test_seed_creates_products_and_users(engine: Engine, personas: list[dict]) -> None:
     created = run_seed(engine, personas)
 
-    assert created == {"products": len(seed.PRODUCTS), "users": len(seed.STAFF) + len(personas)}
+    users = len(seed.STAFF) + 2 * len(personas)  # руководитель и бухгалтер на персону
+    assert created == {"products": len(seed.PRODUCTS), "users": users, "policies": 1}
     assert count(engine, Product) == len(seed.PRODUCTS)
-    assert count(engine, User) == len(seed.STAFF) + len(personas)
+    assert count(engine, User) == users
 
 
 def test_seed_is_idempotent(engine: Engine, personas: list[dict]) -> None:
     run_seed(engine, personas)
     created = run_seed(engine, personas)
 
-    assert created == {"products": 0, "users": 0}
+    assert created == {"products": 0, "users": 0, "policies": 0}
     assert count(engine, Product) == len(seed.PRODUCTS)
-    assert count(engine, User) == len(seed.STAFF) + len(personas)
+    assert count(engine, User) == len(seed.STAFF) + 2 * len(personas)
 
 
 def test_clients_bound_to_persona_inn(engine: Engine, personas: list[dict]) -> None:
@@ -50,7 +51,10 @@ def test_clients_bound_to_persona_inn(engine: Engine, personas: list[dict]) -> N
 
     with Session(engine) as session:
         clients = session.scalars(select(User).where(User.role == UserRole.CLIENT)).all()
-    assert {(u.login, u.org_inn) for u in clients} == {(p["login"], p["inn"]) for p in personas}
+    owners = {(u.login, u.org_inn) for u in clients if u.org_role == OrgRole.OWNER}
+    accountants = {(u.login, u.org_inn) for u in clients if u.org_role == OrgRole.ACCOUNTANT}
+    assert owners == {(p["login"], p["inn"]) for p in personas}
+    assert accountants == {(p["login"].replace("client.", "accountant."), p["inn"]) for p in personas}
 
 
 def test_reseed_updates_existing_rows(engine: Engine, personas: list[dict]) -> None:

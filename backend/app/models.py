@@ -74,6 +74,14 @@ class UserRole(StrEnum):
     ADMIN = "ADMIN"
 
 
+class OrgRole(StrEnum):
+    """Роль клиента внутри организации: кто что может делать с заявкой."""
+
+    OWNER = "OWNER"  # руководитель: подаёт, принимает оферту, подписывает
+    AUTHORIZED = "AUTHORIZED"  # уполномоченный сотрудник: заполняет и подаёт
+    ACCOUNTANT = "ACCOUNTANT"  # бухгалтер: заполняет, отвечает на дозапросы, загружает документы
+
+
 class Product(TimestampMixin, Base):
     """Кредитный продукт. Ставку здесь не храним: её считает decide() по политике."""
 
@@ -107,6 +115,7 @@ class User(TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint(in_check("role", UserRole), name="role"),
         CheckConstraint("role <> 'CLIENT' OR org_inn IS NOT NULL", name="client_has_org"),
+        CheckConstraint(f"org_role IS NULL OR {in_check('org_role', OrgRole)}", name="org_role"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -119,6 +128,8 @@ class User(TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(default=True)
     # scrypt-хэш пароля (app.security); у демо-учёток один пароль из DEMO_PASSWORD.
     password_hash: Mapped[str | None] = mapped_column(String(255))
+    # Роль внутри организации клиента (OrgRole); у сотрудников банка — NULL.
+    org_role: Mapped[str | None] = mapped_column(String(16))
 
 
 class ApplicationStatus(StrEnum):
@@ -431,6 +442,22 @@ class Disbursement(Base):
     account_mask: Mapped[str | None] = mapped_column(String(16))
     last_error: Mapped[str | None] = mapped_column(Text)
     disbursed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Policy(Base):
+    """Версия кредитной политики (app/policy.py). Активная — с наибольшим id; строки не меняются."""
+
+    __tablename__ = "policies"
+
+    id: Mapped[int] = mapped_column(BigId, primary_key=True, autoincrement=True)
+    version: Mapped[str] = mapped_column(String(16), unique=True)
+    params: Mapped[dict[str, Any]] = mapped_column(JsonB)
+    comment: Mapped[str] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    created_by_name: Mapped[str | None] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now()
+    )
 
 
 class IdempotencyRecord(Base):

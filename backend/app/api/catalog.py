@@ -7,11 +7,11 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import audit
+from app import audit, policy
 from app.config import settings
 from app.db import get_session
 from app.errors import ApiError, field_error, not_found, validation
-from app.models import Product, User, UserRole
+from app.models import OrgRole, Product, User, UserRole
 from app.pipeline.sources import Sources, get_sources
 from app.schemas import CalculationRequest, LoginRequest, ProductCode
 from app.security import CurrentUser, create_token, current_user, verify_password
@@ -43,6 +43,7 @@ async def _me(user: CurrentUser, sources: Sources) -> dict[str, Any]:
         "login": user.login,
         "full_name": user.full_name,
         "role": user.role,
+        "org_role": user.org_role,
         "organization": organization,
     }
 
@@ -63,7 +64,14 @@ async def login(
         entity_id=str(user.id),
     )
     session.commit()
-    me = CurrentUser(user.id, user.login, user.full_name, UserRole(user.role), user.org_inn)
+    me = CurrentUser(
+        user.id,
+        user.login,
+        user.full_name,
+        UserRole(user.role),
+        user.org_inn,
+        OrgRole(user.org_role) if user.org_role else None,
+    )
     return {
         "access_token": create_token(user),
         "token_type": "Bearer",
@@ -82,7 +90,8 @@ def list_products(
     session: Session = Depends(get_session), _: CurrentUser = Depends(current_user)
 ) -> list[dict]:
     products = session.scalars(select(Product).where(Product.is_active).order_by(Product.min_amount_rub))
-    return [product_view(p, settings.key_rate_pct) for p in products]
+    key_rate = policy.active(session)[1]["key_rate_pct"]
+    return [product_view(p, key_rate) for p in products]
 
 
 @router.post("/products/{code}/calculate", tags=["products"])
@@ -106,7 +115,8 @@ def calculate_payment(
         errors.append(field_error("term_months", "TERM_ABOVE_MAX", max=product.max_term_months))
     if errors:
         raise validation(errors)
-    rate = body.rate_pct or product_view(product, settings.key_rate_pct)["base_rate_pct"]
+    key_rate = policy.active(session)[1]["key_rate_pct"]
+    rate = body.rate_pct or product_view(product, key_rate)["base_rate_pct"]
     return calculate(body.amount_rub, body.term_months, rate, date.today())
 
 

@@ -25,7 +25,7 @@ from app.models import (
     utcnow,
 )
 from app.models import ApplicationStatus as S
-from app.security import mask_pd
+from app.security import mask_pd, org_allows
 
 SLA_HOURS = 8
 SLA_WARNING_HOURS = 2
@@ -211,7 +211,7 @@ def egrul_data(session: Session, app_id: uuid.UUID) -> dict[str, Any] | None:
     return check.data if check and check.status == "OK" else None
 
 
-def application_view(session: Session, app: Application) -> dict[str, Any]:
+def application_view(session: Session, app: Application, org_role: str | None = None) -> dict[str, Any]:
     view: dict[str, Any] = {
         "id": str(app.id),
         "number": app.number,
@@ -232,7 +232,7 @@ def application_view(session: Session, app: Application) -> dict[str, Any]:
                 .order_by(InfoRequest.created_at)
             )
         ],
-        "available_actions": sm.client_actions(app.status),
+        "available_actions": [a for a in sm.client_actions(app.status) if org_allows(org_role, a)],
     }
     for name in FORM_FIELDS:
         value = getattr(app, name)

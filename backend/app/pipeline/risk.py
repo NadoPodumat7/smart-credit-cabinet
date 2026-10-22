@@ -6,7 +6,8 @@ tests/test_risk_stub.py проверяет все пять персон. Ког�
 меняются только тела трёх функций; конвейер зависит от их сигнатур и dataclass'ов ниже.
 
 Скоринг (риск заёмщика) отделён от решения (что дать по продукту): одинаковый балл даёт
-разные условия для разных продуктов и сумм.
+разные условия для разных продуктов и сумм. Пороги и ставки решения — параметр `policy`
+(app/policy.py, админ меняет их без релиза); константы ниже — часть скоринговой модели.
 """
 
 import math
@@ -15,21 +16,13 @@ from datetime import date
 from typing import Any
 
 from risk.calc import annuity
-from risk.products import AUTO_DECISION_LIMIT_RUB
 
 MODEL_VERSION = "scorecard-v1-stub"
-POLICY_VERSION = "v1-stub"
 
 GRADES = [(400, "A", 0.01), (330, "B", 0.025), (260, "C", 0.05), (200, "D", 0.10), (0, "E", 0.30)]
-RISK_PREMIUM_PP = {"A": 0.0, "B": 1.5, "C": 3.0, "D": 5.0}
-LIMIT_MULTIPLIER = {"A": 1.0, "B": 0.8, "C": 0.6, "D": 0.4}
-# Во сколько месячных оборотов максимум лимит по продукту.
-TURNOVER_MULTIPLE = {"EXPRESS": 3, "OVERDRAFT": 1, "CREDIT_LINE": 3, "DEVELOPMENT": 3}
-MAX_DEBT_LOAD = 0.40
-UMBRELLA_DISCOUNT_PP = 1.0
-COLLATERAL_DISCOUNT_PP = 1.0
-MISMATCH_INFO_THRESHOLD = 0.50
-RETRY_DAYS_AFTER_REJECT = 90
+# Пороги reason codes в скоринге (модель), а не в политике: код описывает заёмщика, а не решение.
+HIGH_DEBT_LOAD_CODE = 0.40
+TURNOVER_MISMATCH_CODE = 0.50
 
 
 @dataclass
@@ -70,7 +63,8 @@ class DecisionOut:
     # Для MANUAL_REVIEW — что предложил бы движок без ручной проверки.
     recommendation: "DecisionOut | None" = None
     retry_days: int | None = None
-    policy_version: str = POLICY_VERSION
+    # Заполняет конвейер версией активной политики.
+    policy_version: str = ""
 
 
 def months_between(start: date, end: date) -> int:
@@ -189,7 +183,7 @@ def score(f: dict[str, Any]) -> ScoreOut:
             load,
             _band(load, [(0.20, 80), (0.35, 50), (0.50, 20), (math.inf, 0)]),
             80,
-            "HIGH_DEBT_LOAD" if load > MAX_DEBT_LOAD else None,
+            "HIGH_DEBT_LOAD" if load > HIGH_DEBT_LOAD_CODE else None,
         ),
         _factor("credit_history", history, HISTORY_POINTS.get(history, 50), 90, HISTORY_CODES.get(history)),
         _factor(
@@ -226,7 +220,7 @@ def score(f: dict[str, Any]) -> ScoreOut:
             mismatch,
             _band(mismatch, [(0.20, 20), (0.50, 5), (math.inf, 0)]),
             20,
-            "TURNOVER_MISMATCH" if mismatch > MISMATCH_INFO_THRESHOLD else None,
+            "TURNOVER_MISMATCH" if mismatch > TURNOVER_MISMATCH_CODE else None,
         ),
     ]
     total = sum(row["points"] for row in factors)
@@ -236,9 +230,22 @@ def score(f: dict[str, Any]) -> ScoreOut:
     return ScoreOut(total, grade, pd, factors, codes, skipped=bool(stop_factors(f)))
 
 
-def _limit(f: dict[str, Any], product: dict[str, Any], grade: str, term: int, rate: float) -> int:
-    by_turnover = TURNOVER_MULTIPLE[product["code"]] * f["avg_monthly_turnover_rub"] * LIMIT_MULTIPLIER[grade]
-    free_payment = MAX_DEBT_LOAD * f["avg_monthly_turnover_rub"] - f["current_monthly_payments_rub"]
+def rate_for(
+    product: dict[str, Any], grade: str, policy: dict[str, Any], *, collateral: bool, umbrella: bool
+) -> float:
+    """Ставка = ключевая + спред продукта + надбавка за рейтинг − скидки за залог и поручительство."""
+    rate = policy["key_rate_pct"] + product["risk_params"]["spread_pp"] + policy["risk_premium_pp"][grade]
+    rate -= policy["collateral_discount_pp"] if collateral else 0.0
+    rate -= policy["umbrella_discount_pp"] if umbrella else 0.0
+    return round(rate, 2)
+
+
+def _limit(
+    f: dict[str, Any], product: dict[str, Any], grade: str, term: int, rate: float, policy: dict
+) -> int:
+    multiple = policy["turnover_multiple"][product["code"]]
+    by_turnover = multiple * f["avg_monthly_turnover_rub"] * policy["limit_multiplier"][grade]
+    free_payment = policy["max_debt_load"] * f["avg_monthly_turnover_rub"] - f["current_monthly_payments_rub"]
     r = rate / 1200
     by_load = free_payment * (1 - (1 + r) ** -term) / r if free_payment > 0 else 0
     limit = min(product["max_amount_rub"], by_turnover, by_load)
@@ -251,16 +258,17 @@ def decide(
     s: ScoreOut,
     product: dict[str, Any],
     *,
-    key_rate_pct: float,
+    policy: dict[str, Any],
 ) -> DecisionOut:
+    retry = policy["retry_days_after_reject"]
     stops = stop_factors(f)
     if stops:
         # Плюс открытые производства ФССП: клиенту важно знать и про них.
         codes = stops + [c for c in s.reason_codes if c not in stops and c == "FSSP_PROCEEDINGS"]
-        return DecisionOut("REJECTED", codes, stop_factors=stops, retry_days=RETRY_DAYS_AFTER_REJECT)
+        return DecisionOut("REJECTED", codes, stop_factors=stops, retry_days=retry)
     if f["data_unreliable"]:
         return DecisionOut("MANUAL_REVIEW", ["DATA_UNRELIABLE"])
-    if f["turnover_mismatch"] > MISMATCH_INFO_THRESHOLD:
+    if f["turnover_mismatch"] > policy["turnover_mismatch_threshold"]:
         return DecisionOut(
             "INFO_REQUESTED",
             ["TURNOVER_MISMATCH"],
@@ -269,16 +277,15 @@ def decide(
             ),
         )
     if f["business_age_months"] < product["min_business_age_months"]:
-        return DecisionOut("REJECTED", ["BUSINESS_AGE_SHORT"], retry_days=RETRY_DAYS_AFTER_REJECT)
+        return DecisionOut("REJECTED", ["BUSINESS_AGE_SHORT"], retry_days=retry)
     grade = s.grade
     if grade not in product["risk_params"]["allowed_grades"]:
-        return DecisionOut("REJECTED", s.reason_codes, retry_days=RETRY_DAYS_AFTER_REJECT)
+        return DecisionOut("REJECTED", s.reason_codes, retry_days=retry)
 
     amount, term = application["amount_rub"], application["term_months"]
-    discount = COLLATERAL_DISCOUNT_PP if f["has_collateral"] else 0.0
-    rate = round(key_rate_pct + product["risk_params"]["spread_pp"] + RISK_PREMIUM_PP[grade] - discount, 2)
-    limit = _limit(f, product, grade, term, rate)
-    auto_limit = product["risk_params"].get("auto_decision_limit_rub", AUTO_DECISION_LIMIT_RUB)
+    rate = rate_for(product, grade, policy, collateral=f["has_collateral"], umbrella=False)
+    limit = _limit(f, product, grade, term, rate, policy)
+    auto_limit = policy["auto_decision_limit_rub"]
 
     if amount <= limit:
         verdict = DecisionOut(
@@ -290,11 +297,11 @@ def decide(
         if longer > term:
             offers.append(OfferDraft("LONGER_TERM", product["code"], limit, longer, rate))
         if not str(f.get("okved") or "").startswith("47."):
-            umbrella_rate = round(rate - UMBRELLA_DISCOUNT_PP, 2)
+            umbrella_rate = rate_for(product, grade, policy, collateral=f["has_collateral"], umbrella=True)
             offers.append(OfferDraft("UMBRELLA_MSP", product["code"], amount, longer, umbrella_rate, True))
         verdict = DecisionOut("COUNTER_OFFER", s.reason_codes, offers=offers)
     else:
-        return DecisionOut("REJECTED", s.reason_codes or ["LOW_TURNOVER"], retry_days=RETRY_DAYS_AFTER_REJECT)
+        return DecisionOut("REJECTED", s.reason_codes or ["LOW_TURNOVER"], retry_days=retry)
 
     if amount > auto_limit:
         return DecisionOut("MANUAL_REVIEW", ["AMOUNT_OVER_AUTO_LIMIT"], recommendation=verdict)

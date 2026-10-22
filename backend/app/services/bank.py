@@ -5,13 +5,12 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import audit
+from app import audit, policy
 from app import state_machine as sm
-from app.config import settings
 from app.errors import ApiError, field_error, not_found, validation
 from app.models import Application, InfoRequest, Product, UserRole
 from app.models import ApplicationStatus as S
-from app.pipeline.risk import RISK_PREMIUM_PP, UMBRELLA_DISCOUNT_PP, DecisionOut, InfoRequestDraft, OfferDraft
+from app.pipeline.risk import DecisionOut, InfoRequestDraft, OfferDraft, rate_for
 from app.schemas import BankInfoRequestCreate, ManualDecisionRequest
 from app.security import CurrentUser
 from app.services.applications import _check_version, _flush
@@ -109,7 +108,8 @@ def _offer_drafts(session: Session, app: Application, body: ManualDecisionReques
     if not expected[0] <= len(body.offers) <= expected[1]:
         raise validation([field_error("offers", "REQUIRED" if not body.offers else "INVALID_FORMAT")])
     score = latest_score(session, app.id)
-    grade = score.grade if score and score.grade in RISK_PREMIUM_PP else "D"
+    _, params = policy.active(session)
+    grade = score.grade if score and score.grade in params["risk_premium_pp"] else "D"
     drafts, errors = [], []
     for i, o in enumerate(body.offers):
         product = session.scalars(select(Product).where(Product.code == o.product_code)).first()
@@ -131,9 +131,13 @@ def _offer_drafts(session: Session, app: Application, body: ManualDecisionReques
                 )
             )
         # Ставку андеррайтер не вводит: она по политике, как у автоматического решения.
-        rate = settings.key_rate_pct + product.risk_params["spread_pp"] + RISK_PREMIUM_PP[grade]
-        if o.umbrella_guarantee:
-            rate -= UMBRELLA_DISCOUNT_PP
+        rate = rate_for(
+            {"risk_params": product.risk_params},
+            grade,
+            params,
+            collateral=bool(app.collateral),
+            umbrella=o.umbrella_guarantee,
+        )
         drafts.append(
             OfferDraft(
                 o.kind, o.product_code, o.amount_rub, o.term_months, round(rate, 2), o.umbrella_guarantee
@@ -159,7 +163,7 @@ def decide(session: Session, user: CurrentUser, app: Application, body: ManualDe
         if body.info_request
         else None,
         retry_days=90 if body.outcome == "REJECTED" else None,
-        policy_version="manual",
+        policy_version=policy.active(session)[0],
     )
     apply_decision(
         session,

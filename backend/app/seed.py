@@ -16,7 +16,8 @@ import yaml
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Base, Product, User, UserRole
+from app import policy
+from app.models import Base, OrgRole, Product, User, UserRole
 from app.security import hash_password, verify_password
 from risk.products import PRODUCTS
 
@@ -40,16 +41,33 @@ def load_personas(path: Path) -> list[dict[str, Any]]:
 
 
 def client_users(personas: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Один клиент-владелец на каждую персону: логин из персоны, организация по ИНН персоны."""
-    return [
-        {
-            "login": p.get("login") or f"client.{p['id']}",
-            "full_name": p["egrul"].get("director") or p["egrul"]["name"],
-            "role": UserRole.CLIENT,
-            "org_inn": p["inn"],
-        }
-        for p in personas
-    ]
+    """На каждую персону — руководитель (логин из персоны) и бухгалтер (accountant.<персона>).
+
+    Бухгалтер заполняет заявку и отвечает на дозапросы, подаёт и подписывает руководитель.
+    """
+    users = []
+    for p in personas:
+        login = p.get("login") or f"client.{p['id']}"
+        common = {"role": UserRole.CLIENT, "org_inn": p["inn"]}
+        users.append(
+            {
+                "login": login,
+                "full_name": p["egrul"].get("director") or p["egrul"]["name"],
+                **common,
+                "org_role": OrgRole.OWNER,
+            }
+        )
+        users.append(
+            {
+                "login": login.replace("client.", "accountant.", 1)
+                if login.startswith("client.")
+                else f"accountant.{p['id']}",
+                "full_name": f"Бухгалтер {p['egrul']['name']}",
+                **common,
+                "org_role": OrgRole.ACCOUNTANT,
+            }
+        )
+    return users
 
 
 def upsert[M: Base](session: Session, model: type[M], key: str, values: dict[str, Any]) -> tuple[M, bool]:
@@ -67,11 +85,12 @@ def upsert[M: Base](session: Session, model: type[M], key: str, values: dict[str
 
 def seed(session: Session, personas: list[dict[str, Any]], demo_password: str = "demo") -> dict[str, int]:  # noqa: S107
     """Заливает продукты и учётки, возвращает число созданных записей по таблицам."""
-    created = {"products": 0, "users": 0}
+    created = {"products": 0, "users": 0, "policies": 0}
+    created["policies"] += policy.ensure_initial(session)
     for product in PRODUCTS:
         created["products"] += upsert(session, Product, "code", product)[1]
     for values in STAFF + client_users(personas):
-        user, is_new = upsert(session, User, "login", {"org_inn": None, **values})
+        user, is_new = upsert(session, User, "login", {"org_inn": None, "org_role": None, **values})
         created["users"] += is_new
         # Хэш с солью меняется при каждом вычислении — перехэшируем, только если пароль сменили.
         if not verify_password(demo_password, user.password_hash):
@@ -94,7 +113,7 @@ def main() -> None:
         path,
         len(PRODUCTS),
         created["products"],
-        len(STAFF) + len(personas),
+        len(STAFF) + len(client_users(personas)),
         created["users"],
     )
 

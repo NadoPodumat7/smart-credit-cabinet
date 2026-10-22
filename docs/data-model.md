@@ -59,6 +59,15 @@ erDiagram
     integer attempts
     text last_error
   }
+  policies {
+    bigint id PK
+    string version UK
+    jsonb params
+    text comment
+    uuid created_by
+    string created_by_name
+    datetime created_at
+  }
   products {
     uuid id PK
     string code UK
@@ -82,6 +91,7 @@ erDiagram
     string org_inn
     boolean is_active
     string password_hash
+    string org_role
     datetime created_at
     datetime updated_at
   }
@@ -237,8 +247,9 @@ erDiagram
 | `audit_log` | Аудит действий, пишется в транзакции изменения |
 | `idempotency_records` | Ответы на команды с Idempotency-Key |
 | `outbox_event` | Transactional outbox для воркера |
+| `policies` | Версии кредитной политики: пороги и ставки (админка) |
 | `products` | Каталог продуктов (risk/products.py) |
-| `users` | Учётки: клиенты (по организации), андеррайтеры, админы |
+| `users` | Учётки: клиенты (руководитель, бухгалтер), андеррайтеры, админы |
 | `applications` | Заявка: анкета, статус, версия, таймер |
 | `decisions` | Решения AUTO/MANUAL и рекомендация движка |
 | `disbursements` | Выдача через АБС |
