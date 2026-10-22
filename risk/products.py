@@ -1,10 +1,10 @@
 """Каталог кредитных продуктов. Владелец — Risk & AI.
 
-ЧЕРНОВИК от Backend Core по правилу 30 минут: сид и API берут продукты отсюда,
-а не копией. Risk & AI правит цифры и risk_params; поля верхнего уровня совпадают
-с таблицей products (backend/app/models.py), менять их — через PR с ревью Backend Core.
+Сид и API берут продукты отсюда, а не копией. Поля верхнего уровня совпадают с таблицей
+products (backend/app/models.py), менять их — через PR с ревью Backend Core.
 
-Ставку здесь не храним: decide() считает её как ключевая ставка + spread_pp + премия за риск.
+Ставку здесь не храним, её считает policy.py. turnover_multiple — во сколько раз лимит
+может быть больше месячного оборота.
 """
 
 from typing import Any
@@ -26,6 +26,7 @@ PRODUCTS: list[dict[str, Any]] = [
             "spread_pp": 6.0,
             "allowed_grades": ["A", "B", "C"],
             "auto_decision_limit_rub": AUTO_DECISION_LIMIT_RUB,
+            "turnover_multiple": 3,
             "collateral_required": False,
         },
     },
@@ -42,6 +43,7 @@ PRODUCTS: list[dict[str, Any]] = [
             "spread_pp": 5.0,
             "allowed_grades": ["A", "B", "C", "D"],
             "auto_decision_limit_rub": AUTO_DECISION_LIMIT_RUB,
+            "turnover_multiple": 1,
             "collateral_required": False,
         },
     },
@@ -58,6 +60,7 @@ PRODUCTS: list[dict[str, Any]] = [
             "spread_pp": 5.5,
             "allowed_grades": ["A", "B", "C"],
             "auto_decision_limit_rub": AUTO_DECISION_LIMIT_RUB,
+            "turnover_multiple": 3,
             "collateral_required": False,
         },
     },
@@ -74,7 +77,15 @@ PRODUCTS: list[dict[str, Any]] = [
             "spread_pp": 4.0,
             "allowed_grades": ["A", "B", "C", "D"],
             "auto_decision_limit_rub": AUTO_DECISION_LIMIT_RUB,
+            "turnover_multiple": 3,
             "collateral_required": True,
         },
     },
 ]
+
+
+PRODUCTS_BY_CODE: dict[str, dict[str, Any]] = {p["code"]: p for p in PRODUCTS}
+
+
+def get_product(code: str) -> dict[str, Any]:
+    return PRODUCTS_BY_CODE[code]
