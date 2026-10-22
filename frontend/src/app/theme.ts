@@ -1,0 +1,44 @@
+import type { ThemeConfig } from 'antd'
+
+// Палитра в духе Альфы: красный акцент, графитовый текст, светло-серый фон
+export const brand = {
+  red: '#ef3124',
+  redHover: '#d42a1e',
+  graphite: '#0b1f35',
+  background: '#f3f4f5',
+} as const
+
+export const theme: ThemeConfig = {
+  token: {
+    colorPrimary: brand.red,
+    colorLink: brand.red,
+    colorLinkHover: brand.redHover,
+    colorTextBase: brand.graphite,
+    colorBgLayout: brand.background,
+    colorInfo: '#2a6fdb',
+    colorSuccess: '#0c7d3f',
+    colorWarning: '#d98a00',
+    colorError: '#c4201a',
+    borderRadius: 8,
+    fontFamily:
+      "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
+    fontSize: 15,
+  },
+  components: {
+    Layout: {
+      headerBg: '#ffffff',
+      headerHeight: 64,
+      headerPadding: '0 24px',
+      siderBg: brand.graphite,
+    },
+    Menu: {
+      darkItemBg: brand.graphite,
+      darkSubMenuItemBg: brand.graphite,
+      darkItemSelectedBg: brand.red,
+    },
+    Button: {
+      controlHeightLG: 48,
+      fontWeight: 500,
+    },
+  },
+}
