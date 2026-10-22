@@ -1,0 +1,46 @@
+# ЧЕРНОВИК. Финальную версию отдают Risk & AI + капитан (чт 22.10, 13:00).
+# Единственный источник данных о демо-компаниях: его читают моки, тесты и демо.
+# ИНН и ОГРН синтетические, с валидными контрольными суммами (регион 99).
+#
+# Структура: один блок на внешний источник — так моки отдают ответ без логики.
+
+personas:
+  - id: green
+    title: "Зелёная — автоодобрение"
+    expected_outcome: APPROVED
+    inn: "9909123454"
+    egrul:
+      ogrn: "1219900123453"
+      kpp: "990901001"
+      name: "ООО «Зелёный сад»"
+      short_name: "ООО «Зелёный сад»"
+      status: ACTIVE
+      registration_date: "2022-03-15"
+      address: "г. Москва, ул. Синтетическая, д. 1"
+      director: "Иванова Анна Сергеевна"
+      founders: ["Иванова Анна Сергеевна"]
+      okved_main: "56.10"
+      okved_name: "Деятельность ресторанов и услуги по доставке продуктов питания"
+    pb:
+      mass_address: false
+      mass_director: false
+      unreliable_info: false
+      tax_debt_rub: 0
+      employees: 24
+    bki:
+      has_history: true
+      active_loans: 1
+      monthly_payments_rub: 150000
+      max_overdue_days: 0
+      inquiries_30d: 1
+    fssp:
+      proceedings: []
+    kad:
+      cases: []
+    efrsb:
+      bankruptcy: false
+    sanctions:
+      hit: false
+    turnover:
+      avg_monthly_rub: 3000000
+      months: 12

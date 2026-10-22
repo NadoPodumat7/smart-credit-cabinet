@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.8.22"
+      - run: uvx ruff@0.13.3 check .
+      - run: uvx ruff@0.13.3 format --check .
+
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, mocks]
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.8.22"
+      - run: uv sync --frozen
+      - run: uv run pytest
+
+  compose:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - name: Сборка и запуск всех сервисов с ожиданием healthcheck
+        run: docker compose up -d --build --wait --wait-timeout 300
+      - name: Состояние и логи при падении
+        if: failure()
+        run: |
+          docker compose ps
+          docker compose logs
+      - run: docker compose down -v
+        if: always()
+
+  frontend:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      # hashFiles недоступен в if на уровне job, поэтому проверка на каждом шаге
+      - uses: actions/setup-node@v4
+        if: hashFiles('frontend/package-lock.json') != ''
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        if: hashFiles('frontend/package-lock.json') != ''
+      - run: npm run lint --if-present
+        if: hashFiles('frontend/package-lock.json') != ''
+      - run: npm run build
+        if: hashFiles('frontend/package-lock.json') != ''
