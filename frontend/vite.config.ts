@@ -11,7 +11,10 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     resolve: {
-      alias: { '@': path.resolve(__dirname, 'src') },
+      alias: {
+        '@': path.resolve(__dirname, 'src'),
+        '@copy': path.resolve(__dirname, '../copy'),
+      },
     },
     build: {
       rollupOptions: {

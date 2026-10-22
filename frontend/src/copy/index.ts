@@ -1,9 +1,8 @@
 // Тексты интерфейса из copy/ru.json в корне репозитория (контракт капитана и Risk & AI).
-// Через glob, а не обычный import: пока файла нет, сборка не падает, а t() выводит ключ.
-const modules = import.meta.glob<{ default: Record<string, unknown> }>('../../../copy/ru.json', {
-  eager: true,
-})
-const dictionary: Record<string, unknown> = Object.values(modules)[0]?.default ?? {}
+// Алиас @copy задан в vite.config.ts и tsconfig.app.json.
+import ru from '@copy/ru.json'
+
+const dictionary: Record<string, unknown> = ru
 
 function lookup(key: string): unknown {
   return key.split('.').reduce<unknown>((node, part) => {
