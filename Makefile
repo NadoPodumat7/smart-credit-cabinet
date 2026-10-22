@@ -21,8 +21,8 @@ logs: ## Логи всех сервисов
 ps: ## Состояние сервисов
 	$(COMPOSE) ps
 
-seed: ## Залить демо-данные (появится вместе с миграциями Backend Core)
-	@echo "TODO: seed появится вместе с миграциями"
+seed: env ## Перезалить демо-данные (идемпотентно, дублей не будет)
+	$(COMPOSE) run --rm migrate python -m app.seed
 
 test: ## Тесты backend и mocks
 	cd backend && uv run pytest
