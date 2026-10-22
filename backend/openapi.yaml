@@ -1,0 +1,3149 @@
+openapi: 3.1.0
+info:
+  title: Credit API
+  version: 0.1.0
+  description: |
+    Кредитный API «Умного кредитного кабинета предпринимателя»: кабинет клиента и кабинет сотрудника банка.
+
+    **Черновик v0.** Контракт Backend Core, ревьюеры — Frontend и капитан. Меняется только через PR с ревью потребителя.
+
+    Соглашения:
+    - Деньги — целые рубли (`*_rub`), сроки — месяцы (`*_months`), даты — ISO 8601 с часовым поясом.
+    - Статусы, reason codes, коды продуктов и альтернатив — машинные коды. Тексты берёт фронтенд
+      из `copy/ru.json`; плейсхолдеры (`{what}`, `{due_date}`, …) — из `status_context` заявки.
+    - Оптимистическая блокировка: команды, меняющие заявку, передают `version`, которую клиент видел.
+      Устаревшая версия → `409 VERSION_CONFLICT`.
+    - `Idempotency-Key` на подаче, принятии оферты, подписании и решении: повтор с тем же ключом и телом
+      возвращает исходный ответ, с другим телом → `422 IDEMPOTENCY_KEY_REUSED`.
+    - Запрещённый переход state machine → `409 TRANSITION_FORBIDDEN`.
+    - Чужая заявка для клиента не существует → `404` (защита от BOLA).
+    - `x-roles` у операции — кому она доступна; проверяет `require_role()`.
+    - Ошибки — `application/problem+json` (RFC 9457). Тексты — copy/ru.json → errors.{code},
+      для ошибок полей — errors.{FieldError.code} с подстановкой `params`.
+    - Кнопки действий фронт показывает только из `available_actions` заявки и досье.
+    - Строка графика платежей одна и та же (`ScheduleItem`) в калькуляторе, оферте и договоре.
+    - Мастер «Что нужно бизнесу?» — правила на фронте поверх `GET /products` и калькулятора.
+    - Именованные примеры ответов (`approved`, `counter_offer`, `declined`, `info_requested`,
+      `manual_review`, `enrichment_pending`) — для Prism: заголовок `Prefer: example=counter_offer`.
+
+servers:
+  - url: http://localhost:8000
+    description: Локальный docker compose
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: service
+    description: Служебные проверки
+  - name: auth
+    description: Вход по демо-учётке (JWT)
+  - name: me
+    description: Текущий пользователь
+  - name: products
+    description: Каталог и калькулятор
+  - name: companies
+    description: Автозаполнение анкеты по ИНН
+  - name: applications
+    description: Заявка клиента — черновик, подача, статус, история
+  - name: info-requests
+    description: Дозапрос информации и ответ клиента
+  - name: documents
+    description: Документы заявки
+  - name: offers
+    description: Предложения банка — одобрение и контрпредложения
+  - name: contract
+    description: Договор, подписание кодом и выдача
+  - name: events
+    description: Обновление статуса в реальном времени (SSE)
+  - name: bank
+    description: Кабинет сотрудника — очередь, досье, ручное решение
+  - name: admin
+    description: Политика и пороги (Should)
+
+paths:
+  /health:
+    get:
+      tags: [service]
+      summary: Liveness — процесс жив
+      operationId: health
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthStatus" }
+
+  /health/ready:
+    get:
+      tags: [service]
+      summary: Readiness — есть соединение с БД
+      operationId: ready
+      security: []
+      responses:
+        "200":
+          description: Готов
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthStatus" }
+        "503":
+          description: БД недоступна
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthStatus" }
+
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Вход по логину и паролю
+      description: |
+        Демо-учётки — в README, пароль у всех один (`DEMO_PASSWORD` в .env). Токен передаётся
+        в `Authorization: Bearer …`. Решение «JWT внутри API вместо Keycloak» — в docs/decisions.md.
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Токен
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Token" }
+        "401":
+          description: Неверный логин или пароль (`code` = INVALID_CREDENTIALS)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /me:
+    get:
+      tags: [me]
+      summary: Профиль и роль текущего пользователя
+      operationId: getMe
+      x-roles: [CLIENT, UNDERWRITER, ADMIN]
+      responses:
+        "200":
+          description: Профиль
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /products:
+    get:
+      tags: [products]
+      summary: Каталог активных продуктов
+      operationId: listProducts
+      x-roles: [CLIENT, UNDERWRITER, ADMIN]
+      responses:
+        "200":
+          description: Список продуктов
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Product" }
+
+  /products/{code}/calculate:
+    post:
+      tags: [products]
+      summary: Калькулятор платежа
+      description: |
+        Индикативный расчёт по базовой ставке продукта. Тот же risk/calc.py считает условия в решении,
+        поэтому цифры в калькуляторе и в оферте совпадают при одинаковой ставке.
+      operationId: calculate
+      x-roles: [CLIENT, UNDERWRITER, ADMIN]
+      parameters:
+        - $ref: "#/components/parameters/ProductCode"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CalculationRequest" }
+      responses:
+        "200":
+          description: Расчёт
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Calculation" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /companies/{inn}:
+    get:
+      tags: [companies]
+      summary: Реквизиты компании по ИНН для автозаполнения анкеты
+      description: Данные из ЕГРЮЛ/ЕГРИП (мок). ИНН с неверной контрольной суммой → 422 без обращения к источнику.
+      operationId: getCompany
+      x-roles: [CLIENT, UNDERWRITER]
+      parameters:
+        - $ref: "#/components/parameters/Inn"
+      responses:
+        "200":
+          description: Реквизиты
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Company" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "503": { $ref: "#/components/responses/SourceUnavailable" }
+
+  /applications:
+    get:
+      tags: [applications]
+      summary: Заявки организации текущего клиента
+      operationId: listMyApplications
+      x-roles: [CLIENT]
+      responses:
+        "200":
+          description: Список, новые сверху
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ApplicationSummary" }
+    post:
+      tags: [applications]
+      summary: Создать черновик заявки
+      description: Организация берётся из профиля клиента. Все поля анкеты необязательны — черновик дозаполняется PATCH.
+      operationId: createApplication
+      x-roles: [CLIENT]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApplicationDraft" }
+      responses:
+        "201":
+          description: Черновик создан
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Application" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /applications/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationId"
+    get:
+      tags: [applications]
+      summary: Заявка со статусом, контекстом статуса и решением
+      operationId: getApplication
+      x-roles: [CLIENT]
+      responses:
+        "200":
+          description: Заявка
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Application" }
+              examples:
+                approved: { $ref: "#/components/examples/application_approved" }
+                counter_offer: { $ref: "#/components/examples/application_counter_offer" }
+                declined: { $ref: "#/components/examples/application_declined" }
+                info_requested: { $ref: "#/components/examples/application_info_requested" }
+                manual_review: { $ref: "#/components/examples/application_manual_review" }
+                enrichment_pending: { $ref: "#/components/examples/application_enrichment_pending" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [applications]
+      summary: Автосохранение черновика
+      description: Только в статусе DRAFT. Передаются изменённые поля и `version`.
+      operationId: updateApplication
+      x-roles: [CLIENT]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApplicationPatch" }
+      responses:
+        "200":
+          description: Сохранено
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Application" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /applications/{id}/submit:
+    post:
+      tags: [applications]
+      summary: Подать заявку
+      description: |
+        DRAFT → SUBMITTED и запуск конвейера. Проверяются полнота анкеты, лимиты продукта, ИНН/ОГРН и согласие
+        на запрос КИ; ошибки — 422 со списком полей, заявка остаётся черновиком.
+      operationId: submitApplication
+      x-roles: [CLIENT]
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VersionedCommand" }
+      responses:
+        "200":
+          description: Заявка подана
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Application" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /applications/{id}/cancel:
+    post:
+      tags: [applications]
+      summary: Отменить заявку
+      description: Из DRAFT и INFO_REQUESTED → CANCELLED.
+      operationId: cancelApplication
+      x-roles: [CLIENT]
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VersionedCommand" }
+      responses:
+        "200":
+          description: Отменена
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Application" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /applications/{id}/history:
+    get:
+      tags: [applications]
+      summary: История статусов
+      description: Полная история переходов из StatusHistory, старые сверху.
+      operationId: getApplicationHistory
+      x-roles: [CLIENT, UNDERWRITER, ADMIN]
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      responses:
+        "200":
+          description: Переходы
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/StatusTransition" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /applications/{id}/events:
+    get:
+      tags: [events]
+      summary: Поток событий заявки (SSE)
+      description: |
+        `text/event-stream`, событие `application.status_changed` из docs/events.md. Реализует Platform.
+        Пока SSE нет — фронтенд опрашивает `GET /applications/{id}` раз в 3 секунды.
+      operationId: streamApplicationEvents
+      x-roles: [CLIENT, UNDERWRITER]
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      responses:
+        "200":
+          description: Поток событий; в `data` — JSON StatusChangedEvent
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              example: |
+                event: application.status_changed
+                data: {"application_id":"6f1c...","from":"ENRICHING","to":"SCORING","reason":null,"correlation_id":"c0ffee","occurred_at":"2026-10-23T10:00:05Z"}
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /applications/{id}/info-requests:
+    get:
+      tags: [info-requests]
+      summary: Дозапросы по заявке
+      operationId: listInfoRequests
+      x-roles: [CLIENT, UNDERWRITER]
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      responses:
+        "200":
+          description: Дозапросы, открытые сверху
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/InfoRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /applications/{id}/info-requests/{requestId}/response:
+    post:
+      tags: [info-requests]
+      summary: Ответить на дозапрос
+      description: |
+        Текст и/или ранее загруженные документы. Когда закрыт последний открытый дозапрос,
+        заявка уходит INFO_REQUESTED → VALIDATING (или обратно к андеррайтеру, если дозапрос был ручным).
+      operationId: respondInfoRequest
+      x-roles: [CLIENT]
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+        - name: requestId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InfoRequestResponse" }
+      responses:
+        "200":
+          description: Ответ принят
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Application" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /applications/{id}/documents:
+    parameters:
+      - $ref: "#/components/parameters/ApplicationId"
+    get:
+      tags: [documents]
+      summary: Документы заявки
+      operationId: listDocuments
+      x-roles: [CLIENT, UNDERWRITER]
+      responses:
+        "200":
+          description: Документы
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Document" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [documents]
+      summary: Загрузить документ
+      description: PDF, JPG или PNG до 10 МБ.
+      operationId: uploadDocument
+      x-roles: [CLIENT]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, kind]
+              properties:
+                file:
+                  type: string
+                  contentMediaType: application/octet-stream
+                kind: { $ref: "#/components/schemas/DocumentKind" }
+                info_request_id:
+                  type: string
+                  format: uuid
+                  description: Если документ — ответ на дозапрос
+      responses:
+        "201":
+          description: Загружен
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Document" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413":
+          description: Файл больше 10 МБ
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /applications/{id}/offers:
+    get:
+      tags: [offers]
+      summary: Предложения банка
+      description: При APPROVED — одно предложение, при COUNTER_OFFER — 2–3 варианта для сравнения.
+      operationId: listOffers
+      x-roles: [CLIENT, UNDERWRITER]
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      responses:
+        "200":
+          description: Предложения
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Offer" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /applications/{id}/offers/{offerId}/accept:
+    post:
+      tags: [offers]
+      summary: Принять предложение
+      description: APPROVED/COUNTER_OFFER → OFFER_ACCEPTED; договор формируется по выбранному предложению.
+      operationId: acceptOffer
+      x-roles: [CLIENT]
+      x-org-roles: [OWNER]
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+        - name: offerId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VersionedCommand" }
+      responses:
+        "200":
+          description: Принято
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Application" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /applications/{id}/offers/decline:
+    post:
+      tags: [offers]
+      summary: Отказаться от предложений
+      description: APPROVED/COUNTER_OFFER → OFFER_DECLINED.
+      operationId: declineOffers
+      x-roles: [CLIENT]
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VersionedCommand" }
+      responses:
+        "200":
+          description: Отказ зафиксирован
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Application" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /applications/{id}/contract:
+    get:
+      tags: [contract]
+      summary: Договор, условия и график платежей
+      operationId: getContract
+      x-roles: [CLIENT, UNDERWRITER]
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      responses:
+        "200":
+          description: Договор
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Contract" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /applications/{id}/contract/code:
+    post:
+      tags: [contract]
+      summary: Выпустить код подписания
+      description: |
+        Симуляция SMS: код возвращается в ответе и показывается на экране (ТЗ запрещает SMS в сценарии).
+        В БД хранится только хэш кода. Новый вызов отменяет предыдущий код.
+      operationId: issueSigningCode
+      x-roles: [CLIENT]
+      x-org-roles: [OWNER]
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      responses:
+        "200":
+          description: Код выпущен
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SigningCode" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /applications/{id}/contract/sign:
+    post:
+      tags: [contract]
+      summary: Подписать договор кодом
+      description: SIGNING → SIGNED, затем выдача через мок АБС (DISBURSING → DISBURSED, при сбое — повтор воркером).
+      operationId: signContract
+      x-roles: [CLIENT]
+      x-org-roles: [OWNER]
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignRequest" }
+      responses:
+        "200":
+          description: Подписано
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Application" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422":
+          description: Неверный или просроченный код (`code` = SIGNING_CODE_INVALID)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /bank/queue:
+    get:
+      tags: [bank]
+      summary: Очередь заявок сотрудника
+      operationId: getQueue
+      x-roles: [UNDERWRITER, ADMIN]
+      parameters:
+        - name: status
+          in: query
+          description: Фильтр по статусам; по умолчанию MANUAL_REVIEW и INFO_REQUESTED
+          schema:
+            type: array
+            items: { $ref: "#/components/schemas/ApplicationStatus" }
+          style: form
+          explode: true
+        - name: product
+          in: query
+          schema: { $ref: "#/components/schemas/ProductCode" }
+        - name: assignee
+          in: query
+          description: "`me` — только мои, `none` — свободные"
+          schema:
+            type: string
+            enum: [me, none, any]
+            default: any
+        - name: sla
+          in: query
+          schema: { $ref: "#/components/schemas/SlaState" }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        "200":
+          description: Страница очереди, просроченные по SLA сверху
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QueuePage" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /bank/applications/{id}:
+    get:
+      tags: [bank]
+      summary: Досье заявки одним ответом
+      description: Анкета, организация, ответы источников, скоринг, рекомендация движка, решения, дозапросы, документы, история.
+      operationId: getDossier
+      x-roles: [UNDERWRITER, ADMIN]
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      responses:
+        "200":
+          description: Досье
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dossier" }
+              examples:
+                approved: { $ref: "#/components/examples/dossier_approved" }
+                counter_offer: { $ref: "#/components/examples/dossier_counter_offer" }
+                declined: { $ref: "#/components/examples/dossier_declined" }
+                info_requested: { $ref: "#/components/examples/dossier_info_requested" }
+                manual_review: { $ref: "#/components/examples/dossier_manual_review" }
+                enrichment_pending: { $ref: "#/components/examples/dossier_enrichment_pending" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /bank/applications/{id}/assign:
+    post:
+      tags: [bank]
+      summary: Взять заявку в работу
+      description: Закрепляет заявку за текущим андеррайтером. Уже закреплена за другим → 409 ALREADY_ASSIGNED.
+      operationId: assignApplication
+      x-roles: [UNDERWRITER]
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VersionedCommand" }
+      responses:
+        "200":
+          description: Закреплена
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dossier" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /bank/applications/{id}/release:
+    post:
+      tags: [bank]
+      summary: Вернуть заявку в общую очередь
+      operationId: releaseApplication
+      x-roles: [UNDERWRITER, ADMIN]
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VersionedCommand" }
+      responses:
+        "200":
+          description: Освобождена
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dossier" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /bank/applications/{id}/decision:
+    post:
+      tags: [bank]
+      summary: Ручное решение андеррайтера
+      description: |
+        Из MANUAL_REVIEW. Только андеррайтер, за которым закреплена заявка. Комментарий обязателен.
+        APPROVED и COUNTER_OFFER требуют `offers`; INFO_REQUESTED — `info_request`.
+        Решение пишется в Decision с `decided_by = MANUAL`, автором и комментарием.
+      operationId: decideManually
+      x-roles: [UNDERWRITER]
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ManualDecisionRequest" }
+      responses:
+        "200":
+          description: Решение принято
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dossier" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /bank/applications/{id}/info-requests:
+    post:
+      tags: [bank]
+      summary: Дозапрос от андеррайтера
+      description: MANUAL_REVIEW → INFO_REQUESTED. Ответ клиента вернёт заявку в MANUAL_REVIEW.
+      operationId: createInfoRequest
+      x-roles: [UNDERWRITER]
+      parameters:
+        - $ref: "#/components/parameters/ApplicationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/VersionedCommand"
+                - $ref: "#/components/schemas/InfoRequestCreate"
+      responses:
+        "201":
+          description: Дозапрос создан
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InfoRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /admin/policy:
+    get:
+      tags: [admin]
+      summary: Текущая версия политики (Should)
+      operationId: getPolicy
+      x-roles: [ADMIN, UNDERWRITER]
+      responses:
+        "200":
+          description: Политика
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Policy" }
+    put:
+      tags: [admin]
+      summary: Новая версия порогов политики (Should)
+      description: Создаёт новую версию; старые решения сохраняют свою `policy_version` и воспроизводимы.
+      operationId: updatePolicy
+      x-roles: [ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PolicyUpdate" }
+      responses:
+        "200":
+          description: Новая версия
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Policy" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Токен от Keycloak или встроенного JWT (решение Platform). Роль — в клейме `roles`.
+
+  parameters:
+    ApplicationId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ProductCode:
+      name: code
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/ProductCode" }
+    Inn:
+      name: inn
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Inn" }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Уникальный ключ команды (UUID). Повтор с тем же ключом возвращает исходный ответ.
+      schema: { type: string, maxLength: 64 }
+      example: 2b0f5d9e-8c0a-4c39-9d43-6a4c1f5e7a10
+
+  responses:
+    Unauthorized:
+      description: Нет или просрочен токен
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Forbidden:
+      description: Роль не позволяет действие
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: Не найдено или чужой объект
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Conflict:
+      description: VERSION_CONFLICT, TRANSITION_FORBIDDEN или ALREADY_ASSIGNED
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            versionConflict:
+              value:
+                type: about:blank
+                title: Заявка изменилась
+                status: 409
+                code: VERSION_CONFLICT
+                detail: Ожидалась версия 3, текущая 4
+            transitionForbidden:
+              value:
+                type: about:blank
+                title: Переход запрещён
+                status: 409
+                code: TRANSITION_FORBIDDEN
+                detail: Переход DRAFT → APPROVED запрещён
+    ValidationError:
+      description: Ошибка валидации полей или IDEMPOTENCY_KEY_REUSED
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: about:blank
+            title: Проверьте данные
+            status: 422
+            code: VALIDATION_ERROR
+            errors:
+              - field: amount_rub
+                code: AMOUNT_ABOVE_MAX
+                params: { max: 10000000 }
+              - field: consents.bki
+                code: CONSENT_MISSING
+    SourceUnavailable:
+      description: Внешний источник недоступен (circuit breaker открыт)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  examples:
+    application_approved:
+      summary: Одобрено автоматически (зелёная)
+      value: &id001
+        id: 6f1c2a4e-3b7d-4c1a-9e2f-1a2b3c4d5e6f
+        number: CR-2026-000123
+        created_at: '2026-10-23T09:30:00+03:00'
+        updated_at: '2026-10-23T10:03:00+03:00'
+        submitted_at: '2026-10-23T10:00:00+03:00'
+        product_code: EXPRESS
+        amount_rub: 3000000
+        term_months: 24
+        purpose: Пополнение оборотных средств
+        goal: working
+        declared_monthly_revenue_rub: 3100000
+        current_loans_payment_rub: 150000
+        collateral: null
+        consents:
+          bki:
+            given: true
+            given_at: '2026-10-23T09:59:00+03:00'
+          pd:
+            given: true
+            given_at: '2026-10-23T09:59:00+03:00'
+        organization:
+          inn: '9909000011'
+          type: LLC
+          name: ООО «Пример»
+          ogrn: '1229900000010'
+          kpp: '990901001'
+          registration_date: '2022-03-15'
+          status: ACTIVE
+          address: г. Москва, ул. Синтетическая, д. 1
+          director: Петрова Мария Ивановна
+          okved_main: '47.91'
+          okved_name: Торговля розничная по почте или по информационно-коммуникационной сети Интернет
+          source: EGRUL
+        status_context:
+          expires_at: '2026-10-28T10:00:00+03:00'
+        decision:
+          outcome: APPROVED
+          reason_codes: []
+          offers:
+          - id: o1000000-0000-4000-8000-000000000001
+            kind: REQUESTED
+            product_code: EXPRESS
+            amount_rub: 3000000
+            term_months: 24
+            rate_pct: 22.5
+            monthly_payment_rub: 156376
+            overpayment_rub: 753029
+            umbrella_guarantee: false
+            expires_at: '2026-10-28T10:00:00+03:00'
+            schedule:
+            - n: 1
+              date: '2026-11-23'
+              payment_rub: 156376
+              principal_rub: 100126
+              interest_rub: 56250
+              balance_rub: 2899874
+            - n: 2
+              date: '2026-12-23'
+              payment_rub: 156376
+              principal_rub: 102004
+              interest_rub: 54373
+              balance_rub: 2797870
+            - n: 3
+              date: '2027-01-22'
+              payment_rub: 156376
+              principal_rub: 103916
+              interest_rub: 52460
+              balance_rub: 2693954
+          explanation: null
+          decided_at: '2026-10-23T10:03:00+03:00'
+        open_info_requests: []
+        available_actions:
+        - ACCEPT_OFFER
+        - DECLINE_OFFERS
+        status: APPROVED
+        version: 9
+    dossier_approved:
+      summary: Одобрено автоматически (зелёная)
+      value:
+        application: *id001
+        assignee: null
+        sla: OK
+        sla_due_at: '2026-10-23T18:00:00+03:00'
+        external_checks:
+        - source: EGRUL
+          status: OK
+          attempts: 1
+          latency_ms: 300
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: PB
+          status: OK
+          attempts: 1
+          latency_ms: 450
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: BKI
+          status: OK
+          attempts: 1
+          latency_ms: 600
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: FSSP
+          status: OK
+          attempts: 1
+          latency_ms: 750
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: KAD
+          status: OK
+          attempts: 1
+          latency_ms: 900
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: EFRSB
+          status: OK
+          attempts: 1
+          latency_ms: 1050
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: SANCTIONS
+          status: OK
+          attempts: 1
+          latency_ms: 1200
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: TURNOVER
+          status: OK
+          attempts: 1
+          latency_ms: 1350
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        features: &id006
+          business_age_months: 55
+          avg_monthly_turnover_rub: 3000000
+          debt_load: 0.18
+          credit_history: clean
+          tax_debt_rub: 0
+          bki_inquiries_30d: 1
+        score:
+          score: 485
+          grade: A
+          pd: 0.01
+          model_version: scorecard-v1
+          factors:
+          - factor: business_age_months
+            value: 55
+            points: 70
+            max_points: 70
+            reason_code: null
+          - factor: avg_monthly_turnover_rub
+            value: 3000000
+            points: 55
+            max_points: 70
+            reason_code: null
+          - factor: debt_load
+            value: 0.18
+            points: 80
+            max_points: 80
+            reason_code: null
+          - factor: credit_history
+            value: clean
+            points: 90
+            max_points: 90
+            reason_code: null
+          reason_codes: []
+          skipped: false
+          challenger: null
+        recommendation: &id002
+          id: d1000000-0000-4000-8000-000000000001
+          outcome: APPROVED
+          reason_codes: []
+          offers:
+          - id: o1000000-0000-4000-8000-000000000001
+            kind: REQUESTED
+            product_code: EXPRESS
+            amount_rub: 3000000
+            term_months: 24
+            rate_pct: 22.5
+            monthly_payment_rub: 156376
+            overpayment_rub: 753029
+            umbrella_guarantee: false
+            expires_at: '2026-10-28T10:00:00+03:00'
+            schedule:
+            - n: 1
+              date: '2026-11-23'
+              payment_rub: 156376
+              principal_rub: 100126
+              interest_rub: 56250
+              balance_rub: 2899874
+            - n: 2
+              date: '2026-12-23'
+              payment_rub: 156376
+              principal_rub: 102004
+              interest_rub: 54373
+              balance_rub: 2797870
+            - n: 3
+              date: '2027-01-22'
+              payment_rub: 156376
+              principal_rub: 103916
+              interest_rub: 52460
+              balance_rub: 2693954
+          explanation: null
+          decided_at: '2026-10-23T10:03:00+03:00'
+          decided_by: AUTO
+          author: &id004
+            type: SYSTEM
+            user_id: null
+            name: pipeline
+          comment: null
+          policy_version: v1
+          stop_factors: []
+        decisions:
+        - *id002
+        info_requests: []
+        documents: []
+        history:
+        - from: null
+          to: DRAFT
+          actor: &id003
+            type: CLIENT
+            user_id: 0b8e7a52-5d0c-4f3e-8a1b-2c3d4e5f6a7b
+            name: Петрова Мария Ивановна
+          reason: null
+          correlation_id: c0ffee00
+          occurred_at: '2026-10-23T09:30:00+03:00'
+        - from: DRAFT
+          to: SUBMITTED
+          actor: *id003
+          reason: null
+          correlation_id: c0ffee01
+          occurred_at: '2026-10-23T10:00:30+03:00'
+        - from: SUBMITTED
+          to: VALIDATING
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee02
+          occurred_at: '2026-10-23T10:01:00+03:00'
+        - from: VALIDATING
+          to: ENRICHING
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee03
+          occurred_at: '2026-10-23T10:01:30+03:00'
+        - from: ENRICHING
+          to: SCORING
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee04
+          occurred_at: '2026-10-23T10:02:00+03:00'
+        - from: SCORING
+          to: DECISION
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee05
+          occurred_at: '2026-10-23T10:02:30+03:00'
+        - from: DECISION
+          to: APPROVED
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee06
+          occurred_at: '2026-10-23T10:03:00+03:00'
+        ai_summary: null
+        available_actions: []
+    application_counter_offer:
+      summary: 'Контрпредложение: 3 варианта (жёлтая)'
+      value: &id005
+        id: 6f1c2a4e-3b7d-4c1a-9e2f-1a2b3c4d5e6f
+        number: CR-2026-000123
+        created_at: '2026-10-23T09:30:00+03:00'
+        updated_at: '2026-10-23T10:03:00+03:00'
+        submitted_at: '2026-10-23T10:00:00+03:00'
+        product_code: EXPRESS
+        amount_rub: 2500000
+        term_months: 24
+        purpose: Пополнение оборотных средств
+        goal: working
+        declared_monthly_revenue_rub: 950000
+        current_loans_payment_rub: 150000
+        collateral: null
+        consents:
+          bki:
+            given: true
+            given_at: '2026-10-23T09:59:00+03:00'
+          pd:
+            given: true
+            given_at: '2026-10-23T09:59:00+03:00'
+        organization:
+          inn: '9909000011'
+          type: LLC
+          name: ООО «Пример»
+          ogrn: '1229900000010'
+          kpp: '990901001'
+          registration_date: '2022-03-15'
+          status: ACTIVE
+          address: г. Москва, ул. Синтетическая, д. 1
+          director: Петрова Мария Ивановна
+          okved_main: '47.91'
+          okved_name: Торговля розничная по почте или по информационно-коммуникационной сети Интернет
+          source: EGRUL
+        status_context:
+          expires_at: '2026-10-28T10:00:00+03:00'
+        decision:
+          outcome: COUNTER_OFFER
+          reason_codes:
+          - HIGH_DEBT_LOAD
+          - BKI_DELINQUENCY_LT30
+          - BUSINESS_AGE_SHORT
+          offers:
+          - id: o2000000-0000-4000-8000-000000000001
+            kind: SMALLER_AMOUNT
+            product_code: EXPRESS
+            amount_rub: 1600000
+            term_months: 24
+            rate_pct: 25.5
+            monthly_payment_rub: 85796
+            overpayment_rub: 459112
+            umbrella_guarantee: false
+            expires_at: '2026-10-28T10:00:00+03:00'
+            schedule:
+            - n: 1
+              date: '2026-11-23'
+              payment_rub: 85796
+              principal_rub: 51796
+              interest_rub: 34000
+              balance_rub: 1548204
+            - n: 2
+              date: '2026-12-23'
+              payment_rub: 85796
+              principal_rub: 52897
+              interest_rub: 32899
+              balance_rub: 1495307
+            - n: 3
+              date: '2027-01-22'
+              payment_rub: 85796
+              principal_rub: 54021
+              interest_rub: 31775
+              balance_rub: 1441286
+          - id: o2000000-0000-4000-8000-000000000002
+            kind: LONGER_TERM
+            product_code: EXPRESS
+            amount_rub: 1600000
+            term_months: 36
+            rate_pct: 25.5
+            monthly_payment_rub: 64040
+            overpayment_rub: 705425
+            umbrella_guarantee: false
+            expires_at: '2026-10-28T10:00:00+03:00'
+            schedule:
+            - n: 1
+              date: '2026-11-23'
+              payment_rub: 64040
+              principal_rub: 30040
+              interest_rub: 34000
+              balance_rub: 1569960
+            - n: 2
+              date: '2026-12-23'
+              payment_rub: 64040
+              principal_rub: 30678
+              interest_rub: 33362
+              balance_rub: 1539282
+            - n: 3
+              date: '2027-01-22'
+              payment_rub: 64040
+              principal_rub: 31330
+              interest_rub: 32710
+              balance_rub: 1507953
+          - id: o2000000-0000-4000-8000-000000000003
+            kind: UMBRELLA_MSP
+            product_code: EXPRESS
+            amount_rub: 2500000
+            term_months: 36
+            rate_pct: 24.5
+            monthly_payment_rub: 98740
+            overpayment_rub: 1054627
+            umbrella_guarantee: true
+            expires_at: '2026-10-28T10:00:00+03:00'
+            schedule:
+            - n: 1
+              date: '2026-11-23'
+              payment_rub: 98740
+              principal_rub: 47698
+              interest_rub: 51042
+              balance_rub: 2452302
+            - n: 2
+              date: '2026-12-23'
+              payment_rub: 98740
+              principal_rub: 48672
+              interest_rub: 50068
+              balance_rub: 2403630
+            - n: 3
+              date: '2027-01-22'
+              payment_rub: 98740
+              principal_rub: 49666
+              interest_rub: 49074
+              balance_rub: 2353965
+          explanation: null
+          decided_at: '2026-10-23T10:03:00+03:00'
+        open_info_requests: []
+        available_actions:
+        - ACCEPT_OFFER
+        - DECLINE_OFFERS
+        status: COUNTER_OFFER
+        version: 9
+    dossier_counter_offer:
+      summary: 'Контрпредложение: 3 варианта (жёлтая)'
+      value:
+        application: *id005
+        assignee: null
+        sla: OK
+        sla_due_at: '2026-10-23T18:00:00+03:00'
+        external_checks:
+        - source: EGRUL
+          status: OK
+          attempts: 1
+          latency_ms: 300
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: PB
+          status: OK
+          attempts: 1
+          latency_ms: 450
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: BKI
+          status: OK
+          attempts: 1
+          latency_ms: 600
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: FSSP
+          status: OK
+          attempts: 1
+          latency_ms: 750
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: KAD
+          status: OK
+          attempts: 1
+          latency_ms: 900
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: EFRSB
+          status: OK
+          attempts: 1
+          latency_ms: 1050
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: SANCTIONS
+          status: OK
+          attempts: 1
+          latency_ms: 1200
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: TURNOVER
+          status: OK
+          attempts: 1
+          latency_ms: 1350
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        features: *id006
+        score:
+          score: 290
+          grade: C
+          pd: 0.05
+          model_version: scorecard-v1
+          factors:
+          - factor: business_age_months
+            value: 55
+            points: 70
+            max_points: 70
+            reason_code: null
+          - factor: avg_monthly_turnover_rub
+            value: 3000000
+            points: 55
+            max_points: 70
+            reason_code: null
+          - factor: debt_load
+            value: 0.18
+            points: 80
+            max_points: 80
+            reason_code: null
+          - factor: credit_history
+            value: clean
+            points: 90
+            max_points: 90
+            reason_code: null
+          reason_codes: &id007
+          - HIGH_DEBT_LOAD
+          - BKI_DELINQUENCY_LT30
+          - BUSINESS_AGE_SHORT
+          skipped: false
+          challenger: null
+        recommendation: &id008
+          id: d2000000-0000-4000-8000-000000000001
+          outcome: COUNTER_OFFER
+          reason_codes: *id007
+          offers:
+          - id: o2000000-0000-4000-8000-000000000001
+            kind: SMALLER_AMOUNT
+            product_code: EXPRESS
+            amount_rub: 1600000
+            term_months: 24
+            rate_pct: 25.5
+            monthly_payment_rub: 85796
+            overpayment_rub: 459112
+            umbrella_guarantee: false
+            expires_at: '2026-10-28T10:00:00+03:00'
+            schedule:
+            - n: 1
+              date: '2026-11-23'
+              payment_rub: 85796
+              principal_rub: 51796
+              interest_rub: 34000
+              balance_rub: 1548204
+            - n: 2
+              date: '2026-12-23'
+              payment_rub: 85796
+              principal_rub: 52897
+              interest_rub: 32899
+              balance_rub: 1495307
+            - n: 3
+              date: '2027-01-22'
+              payment_rub: 85796
+              principal_rub: 54021
+              interest_rub: 31775
+              balance_rub: 1441286
+          - id: o2000000-0000-4000-8000-000000000002
+            kind: LONGER_TERM
+            product_code: EXPRESS
+            amount_rub: 1600000
+            term_months: 36
+            rate_pct: 25.5
+            monthly_payment_rub: 64040
+            overpayment_rub: 705425
+            umbrella_guarantee: false
+            expires_at: '2026-10-28T10:00:00+03:00'
+            schedule:
+            - n: 1
+              date: '2026-11-23'
+              payment_rub: 64040
+              principal_rub: 30040
+              interest_rub: 34000
+              balance_rub: 1569960
+            - n: 2
+              date: '2026-12-23'
+              payment_rub: 64040
+              principal_rub: 30678
+              interest_rub: 33362
+              balance_rub: 1539282
+            - n: 3
+              date: '2027-01-22'
+              payment_rub: 64040
+              principal_rub: 31330
+              interest_rub: 32710
+              balance_rub: 1507953
+          - id: o2000000-0000-4000-8000-000000000003
+            kind: UMBRELLA_MSP
+            product_code: EXPRESS
+            amount_rub: 2500000
+            term_months: 36
+            rate_pct: 24.5
+            monthly_payment_rub: 98740
+            overpayment_rub: 1054627
+            umbrella_guarantee: true
+            expires_at: '2026-10-28T10:00:00+03:00'
+            schedule:
+            - n: 1
+              date: '2026-11-23'
+              payment_rub: 98740
+              principal_rub: 47698
+              interest_rub: 51042
+              balance_rub: 2452302
+            - n: 2
+              date: '2026-12-23'
+              payment_rub: 98740
+              principal_rub: 48672
+              interest_rub: 50068
+              balance_rub: 2403630
+            - n: 3
+              date: '2027-01-22'
+              payment_rub: 98740
+              principal_rub: 49666
+              interest_rub: 49074
+              balance_rub: 2353965
+          explanation: null
+          decided_at: '2026-10-23T10:03:00+03:00'
+          decided_by: AUTO
+          author: *id004
+          comment: null
+          policy_version: v1
+          stop_factors: []
+        decisions:
+        - *id008
+        info_requests: []
+        documents: []
+        history:
+        - from: null
+          to: DRAFT
+          actor: *id003
+          reason: null
+          correlation_id: c0ffee00
+          occurred_at: '2026-10-23T09:30:00+03:00'
+        - from: DRAFT
+          to: SUBMITTED
+          actor: *id003
+          reason: null
+          correlation_id: c0ffee01
+          occurred_at: '2026-10-23T10:00:30+03:00'
+        - from: SUBMITTED
+          to: VALIDATING
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee02
+          occurred_at: '2026-10-23T10:01:00+03:00'
+        - from: VALIDATING
+          to: ENRICHING
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee03
+          occurred_at: '2026-10-23T10:01:30+03:00'
+        - from: ENRICHING
+          to: SCORING
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee04
+          occurred_at: '2026-10-23T10:02:00+03:00'
+        - from: SCORING
+          to: DECISION
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee05
+          occurred_at: '2026-10-23T10:02:30+03:00'
+        - from: DECISION
+          to: COUNTER_OFFER
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee06
+          occurred_at: '2026-10-23T10:03:00+03:00'
+        ai_summary: null
+        available_actions: []
+    application_declined:
+      summary: Отказ по стоп-фактору ЕФРСБ (красная)
+      value: &id009
+        id: 6f1c2a4e-3b7d-4c1a-9e2f-1a2b3c4d5e6f
+        number: CR-2026-000123
+        created_at: '2026-10-23T09:30:00+03:00'
+        updated_at: '2026-10-23T10:02:30+03:00'
+        submitted_at: '2026-10-23T10:00:00+03:00'
+        product_code: EXPRESS
+        amount_rub: 5000000
+        term_months: 36
+        purpose: Пополнение оборотных средств
+        goal: working
+        declared_monthly_revenue_rub: 3100000
+        current_loans_payment_rub: 150000
+        collateral: null
+        consents:
+          bki:
+            given: true
+            given_at: '2026-10-23T09:59:00+03:00'
+          pd:
+            given: true
+            given_at: '2026-10-23T09:59:00+03:00'
+        organization:
+          inn: '9909000011'
+          type: LLC
+          name: ООО «Пример»
+          ogrn: '1229900000010'
+          kpp: '990901001'
+          registration_date: '2022-03-15'
+          status: ACTIVE
+          address: г. Москва, ул. Синтетическая, д. 1
+          director: Петрова Мария Ивановна
+          okved_main: '47.91'
+          okved_name: Торговля розничная по почте или по информационно-коммуникационной сети Интернет
+          source: EGRUL
+        status_context:
+          retry_days: 90
+        decision:
+          outcome: REJECTED
+          reason_codes:
+          - BANKRUPTCY_EFRSB
+          offers: []
+          explanation: null
+          decided_at: '2026-10-23T10:03:00+03:00'
+        open_info_requests: []
+        available_actions: []
+        status: REJECTED
+        version: 8
+    dossier_declined:
+      summary: Отказ по стоп-фактору ЕФРСБ (красная)
+      value:
+        application: *id009
+        assignee: null
+        sla: OK
+        sla_due_at: '2026-10-23T18:00:00+03:00'
+        external_checks:
+        - source: EGRUL
+          status: OK
+          attempts: 1
+          latency_ms: 300
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: PB
+          status: OK
+          attempts: 1
+          latency_ms: 450
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: BKI
+          status: OK
+          attempts: 1
+          latency_ms: 600
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: FSSP
+          status: OK
+          attempts: 1
+          latency_ms: 750
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: KAD
+          status: OK
+          attempts: 1
+          latency_ms: 900
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: EFRSB
+          status: OK
+          attempts: 1
+          latency_ms: 1050
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data:
+            bankruptcy: true
+        - source: SANCTIONS
+          status: OK
+          attempts: 1
+          latency_ms: 1200
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: TURNOVER
+          status: OK
+          attempts: 1
+          latency_ms: 1350
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        features: *id006
+        score:
+          score: 0
+          grade: E
+          pd: 1.0
+          model_version: scorecard-v1
+          factors: []
+          reason_codes: []
+          skipped: true
+          challenger: null
+        recommendation: &id011
+          id: d3000000-0000-4000-8000-000000000001
+          outcome: REJECTED
+          reason_codes: &id010
+          - BANKRUPTCY_EFRSB
+          offers: []
+          explanation: null
+          decided_at: '2026-10-23T10:03:00+03:00'
+          decided_by: AUTO
+          author: *id004
+          comment: null
+          policy_version: v1
+          stop_factors: *id010
+        decisions:
+        - *id011
+        info_requests: []
+        documents: []
+        history:
+        - from: null
+          to: DRAFT
+          actor: *id003
+          reason: null
+          correlation_id: c0ffee00
+          occurred_at: '2026-10-23T09:30:00+03:00'
+        - from: DRAFT
+          to: SUBMITTED
+          actor: *id003
+          reason: null
+          correlation_id: c0ffee01
+          occurred_at: '2026-10-23T10:00:30+03:00'
+        - from: SUBMITTED
+          to: VALIDATING
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee02
+          occurred_at: '2026-10-23T10:01:00+03:00'
+        - from: VALIDATING
+          to: ENRICHING
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee03
+          occurred_at: '2026-10-23T10:01:30+03:00'
+        - from: ENRICHING
+          to: DECISION
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee04
+          occurred_at: '2026-10-23T10:02:00+03:00'
+        - from: DECISION
+          to: REJECTED
+          actor: *id004
+          reason: BANKRUPTCY_EFRSB
+          correlation_id: c0ffee05
+          occurred_at: '2026-10-23T10:02:30+03:00'
+        ai_summary: null
+        available_actions: []
+    application_info_requested:
+      summary: Дозапрос выписки (расхождение выручки)
+      value: &id012
+        id: 6f1c2a4e-3b7d-4c1a-9e2f-1a2b3c4d5e6f
+        number: CR-2026-000123
+        created_at: '2026-10-23T09:30:00+03:00'
+        updated_at: '2026-10-23T10:03:00+03:00'
+        submitted_at: '2026-10-23T10:00:00+03:00'
+        product_code: EXPRESS
+        amount_rub: 2000000
+        term_months: 24
+        purpose: Пополнение оборотных средств
+        goal: working
+        declared_monthly_revenue_rub: 2000000
+        current_loans_payment_rub: 150000
+        collateral: null
+        consents:
+          bki:
+            given: true
+            given_at: '2026-10-23T09:59:00+03:00'
+          pd:
+            given: true
+            given_at: '2026-10-23T09:59:00+03:00'
+        organization:
+          inn: '9909000011'
+          type: LLC
+          name: ООО «Пример»
+          ogrn: '1229900000010'
+          kpp: '990901001'
+          registration_date: '2022-03-15'
+          status: ACTIVE
+          address: г. Москва, ул. Синтетическая, д. 1
+          director: Петрова Мария Ивановна
+          okved_main: '47.91'
+          okved_name: Торговля розничная по почте или по информационно-коммуникационной сети Интернет
+          source: EGRUL
+        status_context:
+          what:
+          - BANK_STATEMENT_6M
+          due_date: '2026-10-26T10:00:00+03:00'
+        decision:
+          outcome: INFO_REQUESTED
+          reason_codes:
+          - TURNOVER_MISMATCH
+          offers: []
+          explanation: null
+          decided_at: '2026-10-23T10:03:00+03:00'
+        open_info_requests:
+        - id: a4000000-0000-4000-8000-000000000001
+          what: BANK_STATEMENT_6M
+          kind: DOCUMENT
+          comment: Загрузите выписку из другого банка за 6 месяцев
+          status: OPEN
+          created_by:
+            type: SYSTEM
+            user_id: null
+            name: pipeline
+          created_at: '2026-10-23T10:03:00+03:00'
+          due_at: '2026-10-26T10:00:00+03:00'
+          answer_text: null
+          document_ids: []
+          answered_at: null
+        available_actions:
+        - ANSWER_INFO_REQUEST
+        - CANCEL
+        status: INFO_REQUESTED
+        version: 8
+    dossier_info_requested:
+      summary: Дозапрос выписки (расхождение выручки)
+      value:
+        application: *id012
+        assignee: null
+        sla: OK
+        sla_due_at: '2026-10-23T18:00:00+03:00'
+        external_checks:
+        - source: EGRUL
+          status: OK
+          attempts: 1
+          latency_ms: 300
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: PB
+          status: OK
+          attempts: 1
+          latency_ms: 450
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: BKI
+          status: OK
+          attempts: 1
+          latency_ms: 600
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: FSSP
+          status: OK
+          attempts: 1
+          latency_ms: 750
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: KAD
+          status: OK
+          attempts: 1
+          latency_ms: 900
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: EFRSB
+          status: OK
+          attempts: 1
+          latency_ms: 1050
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: SANCTIONS
+          status: OK
+          attempts: 1
+          latency_ms: 1200
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: TURNOVER
+          status: OK
+          attempts: 1
+          latency_ms: 1350
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        features: *id006
+        score:
+          score: 400
+          grade: A
+          pd: 0.01
+          model_version: scorecard-v1
+          factors:
+          - factor: business_age_months
+            value: 55
+            points: 70
+            max_points: 70
+            reason_code: null
+          - factor: avg_monthly_turnover_rub
+            value: 3000000
+            points: 55
+            max_points: 70
+            reason_code: null
+          - factor: debt_load
+            value: 0.18
+            points: 80
+            max_points: 80
+            reason_code: null
+          - factor: credit_history
+            value: clean
+            points: 90
+            max_points: 90
+            reason_code: null
+          reason_codes: &id013
+          - TURNOVER_MISMATCH
+          skipped: false
+          challenger: null
+        recommendation: &id014
+          id: d4000000-0000-4000-8000-000000000001
+          outcome: INFO_REQUESTED
+          reason_codes: *id013
+          offers: []
+          explanation: null
+          decided_at: '2026-10-23T10:03:00+03:00'
+          decided_by: AUTO
+          author: *id004
+          comment: null
+          policy_version: v1
+          stop_factors: []
+        decisions:
+        - *id014
+        info_requests:
+        - id: a4000000-0000-4000-8000-000000000001
+          what: BANK_STATEMENT_6M
+          kind: DOCUMENT
+          comment: Загрузите выписку из другого банка за 6 месяцев
+          status: OPEN
+          created_by: *id004
+          created_at: '2026-10-23T10:03:00+03:00'
+          due_at: '2026-10-26T10:00:00+03:00'
+          answer_text: null
+          document_ids: []
+          answered_at: null
+        documents: []
+        history:
+        - from: null
+          to: DRAFT
+          actor: *id003
+          reason: null
+          correlation_id: c0ffee00
+          occurred_at: '2026-10-23T09:30:00+03:00'
+        - from: DRAFT
+          to: SUBMITTED
+          actor: *id003
+          reason: null
+          correlation_id: c0ffee01
+          occurred_at: '2026-10-23T10:00:30+03:00'
+        - from: SUBMITTED
+          to: VALIDATING
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee02
+          occurred_at: '2026-10-23T10:01:00+03:00'
+        - from: VALIDATING
+          to: ENRICHING
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee03
+          occurred_at: '2026-10-23T10:01:30+03:00'
+        - from: ENRICHING
+          to: SCORING
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee04
+          occurred_at: '2026-10-23T10:02:00+03:00'
+        - from: SCORING
+          to: DECISION
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee05
+          occurred_at: '2026-10-23T10:02:30+03:00'
+        - from: DECISION
+          to: INFO_REQUESTED
+          actor: *id004
+          reason: TURNOVER_MISMATCH
+          correlation_id: c0ffee06
+          occurred_at: '2026-10-23T10:03:00+03:00'
+        ai_summary: null
+        available_actions: []
+    application_manual_review:
+      summary: 'Ручная проверка: сумма выше лимита авторешения'
+      value: &id015
+        id: 6f1c2a4e-3b7d-4c1a-9e2f-1a2b3c4d5e6f
+        number: CR-2026-000123
+        created_at: '2026-10-23T09:30:00+03:00'
+        updated_at: '2026-10-23T10:03:00+03:00'
+        submitted_at: '2026-10-23T10:00:00+03:00'
+        product_code: DEVELOPMENT
+        amount_rub: 25000000
+        term_months: 60
+        purpose: Покупка 5 грузовых автомобилей
+        goal: equipment
+        declared_monthly_revenue_rub: 12500000
+        current_loans_payment_rub: 150000
+        collateral:
+          type: VEHICLES
+          value_rub: 32000000
+          description: Грузовые автомобили
+        consents:
+          bki:
+            given: true
+            given_at: '2026-10-23T09:59:00+03:00'
+          pd:
+            given: true
+            given_at: '2026-10-23T09:59:00+03:00'
+        organization:
+          inn: '9909000011'
+          type: LLC
+          name: ООО «Пример»
+          ogrn: '1229900000010'
+          kpp: '990901001'
+          registration_date: '2022-03-15'
+          status: ACTIVE
+          address: г. Москва, ул. Синтетическая, д. 1
+          director: Петрова Мария Ивановна
+          okved_main: '47.91'
+          okved_name: Торговля розничная по почте или по информационно-коммуникационной сети Интернет
+          source: EGRUL
+        status_context: {}
+        decision: null
+        open_info_requests: []
+        available_actions: []
+        status: MANUAL_REVIEW
+        version: 8
+    dossier_manual_review:
+      summary: 'Ручная проверка: сумма выше лимита авторешения'
+      value:
+        application: *id015
+        assignee: null
+        sla: OK
+        sla_due_at: '2026-10-23T18:00:00+03:00'
+        external_checks:
+        - source: EGRUL
+          status: OK
+          attempts: 1
+          latency_ms: 300
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: PB
+          status: OK
+          attempts: 1
+          latency_ms: 450
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: BKI
+          status: OK
+          attempts: 1
+          latency_ms: 600
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: FSSP
+          status: OK
+          attempts: 1
+          latency_ms: 750
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: KAD
+          status: OK
+          attempts: 1
+          latency_ms: 900
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: EFRSB
+          status: OK
+          attempts: 1
+          latency_ms: 1050
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: SANCTIONS
+          status: OK
+          attempts: 1
+          latency_ms: 1200
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: TURNOVER
+          status: OK
+          attempts: 1
+          latency_ms: 1350
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        features: *id006
+        score:
+          score: 485
+          grade: A
+          pd: 0.01
+          model_version: scorecard-v1
+          factors:
+          - factor: business_age_months
+            value: 55
+            points: 70
+            max_points: 70
+            reason_code: null
+          - factor: avg_monthly_turnover_rub
+            value: 3000000
+            points: 55
+            max_points: 70
+            reason_code: null
+          - factor: debt_load
+            value: 0.18
+            points: 80
+            max_points: 80
+            reason_code: null
+          - factor: credit_history
+            value: clean
+            points: 90
+            max_points: 90
+            reason_code: null
+          reason_codes: []
+          skipped: false
+          challenger: null
+        recommendation:
+          id: d5000000-0000-4000-8000-000000000002
+          outcome: APPROVED
+          reason_codes: []
+          offers:
+          - id: o5000000-0000-4000-8000-000000000001
+            kind: REQUESTED
+            product_code: DEVELOPMENT
+            amount_rub: 25000000
+            term_months: 60
+            rate_pct: 20.5
+            monthly_payment_rub: 669321
+            overpayment_rub: 15159287
+            umbrella_guarantee: false
+            expires_at: '2026-10-28T10:00:00+03:00'
+            schedule:
+            - n: 1
+              date: '2026-11-23'
+              payment_rub: 669321
+              principal_rub: 242238
+              interest_rub: 427083
+              balance_rub: 24757762
+            - n: 2
+              date: '2026-12-23'
+              payment_rub: 669321
+              principal_rub: 246376
+              interest_rub: 422945
+              balance_rub: 24511386
+            - n: 3
+              date: '2027-01-22'
+              payment_rub: 669321
+              principal_rub: 250585
+              interest_rub: 418736
+              balance_rub: 24260800
+          explanation: null
+          decided_at: '2026-10-23T10:03:00+03:00'
+          decided_by: AUTO
+          author: *id004
+          comment: null
+          policy_version: v1
+          stop_factors: []
+        decisions:
+        - id: d5000000-0000-4000-8000-000000000001
+          outcome: MANUAL_REVIEW
+          reason_codes:
+          - AMOUNT_OVER_AUTO_LIMIT
+          offers: []
+          explanation: null
+          decided_at: '2026-10-23T10:03:00+03:00'
+          decided_by: AUTO
+          author: *id004
+          comment: null
+          policy_version: v1
+          stop_factors: []
+        info_requests: []
+        documents: []
+        history:
+        - from: null
+          to: DRAFT
+          actor: *id003
+          reason: null
+          correlation_id: c0ffee00
+          occurred_at: '2026-10-23T09:30:00+03:00'
+        - from: DRAFT
+          to: SUBMITTED
+          actor: *id003
+          reason: null
+          correlation_id: c0ffee01
+          occurred_at: '2026-10-23T10:00:30+03:00'
+        - from: SUBMITTED
+          to: VALIDATING
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee02
+          occurred_at: '2026-10-23T10:01:00+03:00'
+        - from: VALIDATING
+          to: ENRICHING
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee03
+          occurred_at: '2026-10-23T10:01:30+03:00'
+        - from: ENRICHING
+          to: SCORING
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee04
+          occurred_at: '2026-10-23T10:02:00+03:00'
+        - from: SCORING
+          to: DECISION
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee05
+          occurred_at: '2026-10-23T10:02:30+03:00'
+        - from: DECISION
+          to: MANUAL_REVIEW
+          actor: *id004
+          reason: AMOUNT_OVER_AUTO_LIMIT
+          correlation_id: c0ffee06
+          occurred_at: '2026-10-23T10:03:00+03:00'
+        ai_summary: null
+        available_actions:
+        - ASSIGN
+    application_enrichment_pending:
+      summary: Ждём ответ БКИ (хаос-режим)
+      value: &id016
+        id: 6f1c2a4e-3b7d-4c1a-9e2f-1a2b3c4d5e6f
+        number: CR-2026-000123
+        created_at: '2026-10-23T09:30:00+03:00'
+        updated_at: '2026-10-23T10:02:00+03:00'
+        submitted_at: '2026-10-23T10:00:00+03:00'
+        product_code: EXPRESS
+        amount_rub: 3000000
+        term_months: 24
+        purpose: Пополнение оборотных средств
+        goal: working
+        declared_monthly_revenue_rub: 3100000
+        current_loans_payment_rub: 150000
+        collateral: null
+        consents:
+          bki:
+            given: true
+            given_at: '2026-10-23T09:59:00+03:00'
+          pd:
+            given: true
+            given_at: '2026-10-23T09:59:00+03:00'
+        organization:
+          inn: '9909000011'
+          type: LLC
+          name: ООО «Пример»
+          ogrn: '1229900000010'
+          kpp: '990901001'
+          registration_date: '2022-03-15'
+          status: ACTIVE
+          address: г. Москва, ул. Синтетическая, д. 1
+          director: Петрова Мария Ивановна
+          okved_main: '47.91'
+          okved_name: Торговля розничная по почте или по информационно-коммуникационной сети Интернет
+          source: EGRUL
+        status_context:
+          source: BKI
+        decision: null
+        open_info_requests: []
+        available_actions: []
+        status: ENRICHMENT_PENDING
+        version: 5
+    dossier_enrichment_pending:
+      summary: Ждём ответ БКИ (хаос-режим)
+      value:
+        application: *id016
+        assignee: null
+        sla: OK
+        sla_due_at: '2026-10-23T18:00:00+03:00'
+        external_checks:
+        - source: EGRUL
+          status: OK
+          attempts: 1
+          latency_ms: 300
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: PB
+          status: OK
+          attempts: 1
+          latency_ms: 450
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: BKI
+          status: ERROR
+          attempts: 3
+          latency_ms: 5000
+          circuit_breaker: OPEN
+          received_at: null
+          error: Таймаут 5 с, 3 попытки
+          data: {}
+        - source: FSSP
+          status: OK
+          attempts: 1
+          latency_ms: 750
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: KAD
+          status: OK
+          attempts: 1
+          latency_ms: 900
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: EFRSB
+          status: OK
+          attempts: 1
+          latency_ms: 1050
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: SANCTIONS
+          status: OK
+          attempts: 1
+          latency_ms: 1200
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        - source: TURNOVER
+          status: OK
+          attempts: 1
+          latency_ms: 1350
+          circuit_breaker: CLOSED
+          received_at: '2026-10-23T10:01:30+03:00'
+          error: null
+          data: {}
+        features: {}
+        score: null
+        recommendation: null
+        decisions: []
+        info_requests: []
+        documents: []
+        history:
+        - from: null
+          to: DRAFT
+          actor: *id003
+          reason: null
+          correlation_id: c0ffee00
+          occurred_at: '2026-10-23T09:30:00+03:00'
+        - from: DRAFT
+          to: SUBMITTED
+          actor: *id003
+          reason: null
+          correlation_id: c0ffee01
+          occurred_at: '2026-10-23T10:00:30+03:00'
+        - from: SUBMITTED
+          to: VALIDATING
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee02
+          occurred_at: '2026-10-23T10:01:00+03:00'
+        - from: VALIDATING
+          to: ENRICHING
+          actor: *id004
+          reason: null
+          correlation_id: c0ffee03
+          occurred_at: '2026-10-23T10:01:30+03:00'
+        - from: ENRICHING
+          to: ENRICHMENT_PENDING
+          actor: *id004
+          reason: BKI
+          correlation_id: c0ffee04
+          occurred_at: '2026-10-23T10:02:00+03:00'
+        ai_summary: null
+        available_actions: []
+
+  schemas:
+    HealthStatus:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, unavailable] }
+        db: { type: string, enum: [up, down] }
+
+    LoginRequest:
+      type: object
+      required: [login, password]
+      properties:
+        login: { type: string, example: client.green }
+        password: { type: string, format: password }
+
+    Token:
+      type: object
+      required: [access_token, token_type, expires_in, me]
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, enum: [Bearer] }
+        expires_in: { type: integer, description: Секунды, example: 28800 }
+        me: { $ref: "#/components/schemas/Me" }
+
+    Problem:
+      type: object
+      description: RFC 9457. `code` — машинный код, текст по нему берёт фронтенд.
+      required: [title, status, code]
+      properties:
+        type: { type: string, default: about:blank }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - VERSION_CONFLICT
+            - TRANSITION_FORBIDDEN
+            - ALREADY_ASSIGNED
+            - IDEMPOTENCY_KEY_REUSED
+            - SIGNING_CODE_INVALID
+            - SOURCE_UNAVAILABLE
+            - NOT_FOUND
+            - FORBIDDEN
+            - UNAUTHORIZED
+            - PAYLOAD_TOO_LARGE
+            - INVALID_CREDENTIALS
+        correlation_id: { type: string }
+        errors:
+          type: array
+          items: { $ref: "#/components/schemas/FieldError" }
+
+    FieldError:
+      type: object
+      required: [field, code]
+      properties:
+        field: { type: string, description: "Путь к полю через точку, например `consents.bki`" }
+        code: { $ref: "#/components/schemas/FieldErrorCode" }
+        params:
+          type: object
+          additionalProperties: true
+          description: Значения плейсхолдеров текста copy/ru.json → errors.{code}
+
+    FieldErrorCode:
+      type: string
+      description: |
+        Текст — copy/ru.json → errors.{code}. В скобках — какие `params` приходят.
+        REQUIRED — поле не заполнено; INVALID_FORMAT — не тот формат;
+        INN_CHECKSUM, OGRN_CHECKSUM — ошибка контрольной суммы;
+        AMOUNT_BELOW_MIN ({min}), AMOUNT_ABOVE_MAX ({max}) — сумма вне лимитов продукта;
+        TERM_BELOW_MIN ({min}), TERM_ABOVE_MAX ({max}) — срок вне лимитов продукта;
+        BUSINESS_AGE_SHORT ({min}) — бизнес моложе минимума продукта, месяцев;
+        COLLATERAL_REQUIRED — продукт требует залог; CONSENT_MISSING — нет согласия;
+        PRODUCT_UNAVAILABLE — продукт неактивен; TOO_LONG ({max}) — текст длиннее, символов;
+        INFO_REQUEST_EMPTY — ответ на дозапрос без текста и документов;
+        FILE_TYPE_NOT_ALLOWED — не PDF/JPG/PNG.
+      enum:
+        - REQUIRED
+        - INVALID_FORMAT
+        - INN_CHECKSUM
+        - OGRN_CHECKSUM
+        - AMOUNT_BELOW_MIN
+        - AMOUNT_ABOVE_MAX
+        - TERM_BELOW_MIN
+        - TERM_ABOVE_MAX
+        - BUSINESS_AGE_SHORT
+        - COLLATERAL_REQUIRED
+        - CONSENT_MISSING
+        - PRODUCT_UNAVAILABLE
+        - TOO_LONG
+        - INFO_REQUEST_EMPTY
+        - FILE_TYPE_NOT_ALLOWED
+
+    Inn:
+      type: string
+      pattern: "^(\\d{10}|\\d{12})$"
+      description: 10 цифр — юрлицо, 12 — ИП. Контрольные суммы проверяет shared/validators.py.
+      example: "9909000011"
+
+    UserRole:
+      type: string
+      enum: [CLIENT, UNDERWRITER, ADMIN]
+
+    OrgRole:
+      type: string
+      enum: [OWNER, ACCOUNTANT, AUTHORIZED]
+      description: Роль внутри организации клиента (Should). Подписывает и принимает оферту только OWNER.
+
+    Me:
+      type: object
+      required: [id, login, full_name, role]
+      properties:
+        id: { type: string, format: uuid }
+        login: { type: string, example: client.green }
+        full_name: { type: string }
+        role: { $ref: "#/components/schemas/UserRole" }
+        org_role: { $ref: "#/components/schemas/OrgRole" }
+        organization:
+          description: Только для клиента
+          oneOf:
+            - $ref: "#/components/schemas/Company"
+            - type: "null"
+
+    ProductCode:
+      type: string
+      enum: [EXPRESS, OVERDRAFT, CREDIT_LINE, DEVELOPMENT]
+      description: Название и описание — в copy/ru.json → product.{code}
+
+    Product:
+      type: object
+      required: [code, name, min_amount_rub, max_amount_rub, min_term_months, max_term_months, min_business_age_months]
+      properties:
+        code: { $ref: "#/components/schemas/ProductCode" }
+        name: { type: string, example: Экспресс-кредит }
+        description: { type: string }
+        min_amount_rub: { type: integer, example: 300000 }
+        max_amount_rub: { type: integer, example: 10000000 }
+        min_term_months: { type: integer, example: 3 }
+        max_term_months: { type: integer, example: 36 }
+        min_business_age_months: { type: integer, example: 6 }
+        collateral_required: { type: boolean, default: false }
+        base_rate_pct:
+          type: number
+          description: Индикативная ставка «от» для витрины и калькулятора
+          example: 21.5
+
+    Goal:
+      type: string
+      enum: [cash_gap, working, equipment, other]
+      description: Ответ на вопрос мастера; тексты — copy/ru.json → wizard.q_goal.options
+
+    CalculationRequest:
+      type: object
+      required: [amount_rub, term_months]
+      properties:
+        amount_rub: { type: integer, minimum: 1, example: 3000000 }
+        term_months: { type: integer, minimum: 1, example: 24 }
+        rate_pct:
+          type: number
+          description: Если не задана — базовая ставка продукта
+          example: 21.5
+
+    Calculation:
+      type: object
+      required: [amount_rub, term_months, rate_pct, monthly_payment_rub, overpayment_rub, total_rub]
+      properties:
+        amount_rub: { type: integer, example: 3000000 }
+        term_months: { type: integer, example: 24 }
+        rate_pct: { type: number, example: 21.5 }
+        monthly_payment_rub: { type: integer, example: 154895 }
+        overpayment_rub: { type: integer, example: 717473 }
+        total_rub: { type: integer, example: 3717473 }
+        schedule:
+          type: array
+          items: { $ref: "#/components/schemas/ScheduleItem" }
+
+    ScheduleItem:
+      type: object
+      required: [n, date, payment_rub, principal_rub, interest_rub, balance_rub]
+      properties:
+        n: { type: integer, example: 1 }
+        date: { type: string, format: date }
+        payment_rub: { type: integer }
+        principal_rub: { type: integer }
+        interest_rub: { type: integer }
+        balance_rub: { type: integer }
+
+    Company:
+      type: object
+      description: Реквизиты из ЕГРЮЛ/ЕГРИП, источник помечается в анкете «Из ЕГРЮЛ»
+      required: [inn, type, name]
+      properties:
+        inn: { $ref: "#/components/schemas/Inn" }
+        type: { type: string, enum: [LLC, IE], description: "LLC — ООО, IE — ИП" }
+        name: { type: string, example: ООО «Пример» }
+        ogrn: { type: string, pattern: "^(\\d{13}|\\d{15})$" }
+        kpp: { type: string }
+        registration_date: { type: string, format: date }
+        status: { type: string, enum: [ACTIVE, LIQUIDATING, LIQUIDATED, BANKRUPT] }
+        address: { type: string }
+        director: { type: string }
+        okved_main: { type: string, example: "56.10" }
+        okved_name: { type: string }
+        source:
+          type: string
+          enum: [EGRUL, EGRIP]
+
+    Collateral:
+      type: object
+      required: [type, value_rub]
+      properties:
+        type: { type: string, enum: [REAL_ESTATE, VEHICLES, EQUIPMENT, OTHER] }
+        value_rub: { type: integer, minimum: 0, example: 32000000 }
+        description: { type: string }
+
+    Consent:
+      type: object
+      required: [given]
+      properties:
+        given: { type: boolean }
+        given_at:
+          type: string
+          format: date-time
+          readOnly: true
+          description: Ставит сервер при переходе given false → true
+
+    ApplicationForm:
+      type: object
+      description: Поля анкеты. В черновике все необязательны, полноту проверяет подача.
+      properties:
+        product_code: { $ref: "#/components/schemas/ProductCode" }
+        amount_rub: { type: integer, minimum: 1, example: 3000000 }
+        term_months: { type: integer, minimum: 1, example: 24 }
+        purpose: { type: string, maxLength: 500, example: Пополнение оборотных средств }
+        goal: { $ref: "#/components/schemas/Goal" }
+        declared_monthly_revenue_rub: { type: integer, minimum: 0, example: 3100000 }
+        current_loans_payment_rub: { type: integer, minimum: 0, example: 150000 }
+        collateral:
+          oneOf:
+            - $ref: "#/components/schemas/Collateral"
+            - type: "null"
+        consents:
+          type: object
+          properties:
+            bki: { $ref: "#/components/schemas/Consent" }
+            pd: { $ref: "#/components/schemas/Consent" }
+
+    ApplicationDraft:
+      $ref: "#/components/schemas/ApplicationForm"
+
+    ApplicationPatch:
+      allOf:
+        - $ref: "#/components/schemas/VersionedCommand"
+        - $ref: "#/components/schemas/ApplicationForm"
+
+    VersionedCommand:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: Версия заявки, которую видел клиент; устаревшая → 409 VERSION_CONFLICT
+
+    ApplicationStatus:
+      type: string
+      description: Таблица переходов — docs/state-machine.md (генерируется из кода). Тексты — copy/ru.json → status.
+      enum:
+        - DRAFT
+        - SUBMITTED
+        - VALIDATING
+        - INFO_REQUESTED
+        - ENRICHING
+        - ENRICHMENT_PENDING
+        - SCORING
+        - DECISION
+        - MANUAL_REVIEW
+        - APPROVED
+        - COUNTER_OFFER
+        - OFFER_ACCEPTED
+        - SIGNING
+        - SIGNED
+        - DISBURSING
+        - DISBURSEMENT_FAILED
+        - DISBURSED
+        - REJECTED
+        - CANCELLED
+        - EXPIRED
+        - OFFER_DECLINED
+
+    StatusContext:
+      type: object
+      description: Значения плейсхолдеров из copy/ru.json → status.{STATUS}, имена ключей совпадают с плейсхолдерами. Заполняются только нужные текущему статусу.
+      properties:
+        what:
+          type: array
+          description: INFO_REQUESTED — что нужно (коды дозапросов)
+          items: { type: string }
+        due_date: { type: string, format: date-time, description: INFO_REQUESTED }
+        source: { $ref: "#/components/schemas/ExternalSource" }
+        expires_at: { type: string, format: date-time, description: APPROVED, COUNTER_OFFER, SIGNING }
+        amount: { type: integer, description: "DISBURSED, рубли" }
+        account_mask: { type: string, example: "•• 4821", description: DISBURSED }
+        first_payment_date: { type: string, format: date, description: DISBURSED }
+        retry_days: { type: integer, description: REJECTED }
+
+    ApplicationSummary:
+      type: object
+      required: [id, number, status, version, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string, example: CR-2026-000123 }
+        status: { $ref: "#/components/schemas/ApplicationStatus" }
+        version: { type: integer, example: 4 }
+        product_code: { $ref: "#/components/schemas/ProductCode" }
+        amount_rub: { type: integer }
+        term_months: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    Application:
+      allOf:
+        - $ref: "#/components/schemas/ApplicationSummary"
+        - $ref: "#/components/schemas/ApplicationForm"
+        - type: object
+          properties:
+            organization: { $ref: "#/components/schemas/Company" }
+            status_context: { $ref: "#/components/schemas/StatusContext" }
+            submitted_at: { type: string, format: date-time }
+            decision:
+              description: Решение для клиента, если оно есть
+              oneOf:
+                - $ref: "#/components/schemas/ClientDecision"
+                - type: "null"
+            open_info_requests:
+              type: array
+              items: { $ref: "#/components/schemas/InfoRequest" }
+            available_actions:
+              type: array
+              description: Что клиент может сделать сейчас — фронт показывает только эти кнопки
+              items:
+                type: string
+                enum: [EDIT, SUBMIT, CANCEL, ANSWER_INFO_REQUEST, ACCEPT_OFFER, DECLINE_OFFERS, SIGN]
+
+    StatusTransition:
+      type: object
+      required: [from, to, actor, occurred_at]
+      properties:
+        from:
+          oneOf:
+            - $ref: "#/components/schemas/ApplicationStatus"
+            - type: "null"
+        to: { $ref: "#/components/schemas/ApplicationStatus" }
+        actor: { $ref: "#/components/schemas/Actor" }
+        reason: { type: [string, "null"], description: "Reason code или комментарий" }
+        correlation_id: { type: string }
+        occurred_at: { type: string, format: date-time }
+
+    Actor:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [CLIENT, UNDERWRITER, ADMIN, SYSTEM] }
+        user_id: { type: [string, "null"], format: uuid }
+        name: { type: [string, "null"], description: "ФИО; для SYSTEM — имя шага конвейера" }
+
+    StatusChangedEvent:
+      type: object
+      description: Событие outbox `application.status_changed` (docs/events.md)
+      required: [application_id, from, to, correlation_id, occurred_at]
+      properties:
+        application_id: { type: string, format: uuid }
+        from: { $ref: "#/components/schemas/ApplicationStatus" }
+        to: { $ref: "#/components/schemas/ApplicationStatus" }
+        reason: { type: [string, "null"] }
+        correlation_id: { type: string }
+        occurred_at: { type: string, format: date-time }
+
+    ReasonCode:
+      type: string
+      description: Коды согласуются с risk/api.py; тексты client/advice/bank — copy/ru.json → reason_codes
+      example: HIGH_DEBT_LOAD
+
+    AlternativeKind:
+      type: string
+      enum: [REQUESTED, SMALLER_AMOUNT, LONGER_TERM, OTHER_PRODUCT, UMBRELLA_MSP]
+      description: REQUESTED — условия как в заявке; остальные — copy/ru.json → alternatives
+
+    Offer:
+      type: object
+      required: [id, kind, product_code, amount_rub, term_months, rate_pct, monthly_payment_rub, overpayment_rub, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/AlternativeKind" }
+        product_code: { $ref: "#/components/schemas/ProductCode" }
+        amount_rub: { type: integer, example: 1600000 }
+        term_months: { type: integer, example: 36 }
+        rate_pct: { type: number, example: 24.5 }
+        monthly_payment_rub: { type: integer }
+        overpayment_rub: { type: integer }
+        umbrella_guarantee: { type: boolean, default: false }
+        expires_at: { type: string, format: date-time }
+        schedule:
+          type: array
+          description: Та же строка графика, что в калькуляторе и договоре
+          items: { $ref: "#/components/schemas/ScheduleItem" }
+
+    DecisionOutcome:
+      type: string
+      enum: [APPROVED, COUNTER_OFFER, REJECTED, INFO_REQUESTED, MANUAL_REVIEW]
+
+    ClientDecision:
+      type: object
+      description: Решение без внутренних деталей скоринга
+      required: [outcome, reason_codes, decided_at]
+      properties:
+        outcome: { $ref: "#/components/schemas/DecisionOutcome" }
+        reason_codes:
+          type: array
+          items: { $ref: "#/components/schemas/ReasonCode" }
+        offers:
+          type: array
+          items: { $ref: "#/components/schemas/Offer" }
+        explanation:
+          type: [string, "null"]
+          description: Текст LLM (профиль ai); null — фронт собирает объяснение из шаблонов ru.json
+        decided_at: { type: string, format: date-time }
+
+    Decision:
+      allOf:
+        - $ref: "#/components/schemas/ClientDecision"
+        - type: object
+          required: [id, decided_by, policy_version]
+          properties:
+            id: { type: string, format: uuid }
+            decided_by: { type: string, enum: [AUTO, MANUAL] }
+            author: { $ref: "#/components/schemas/Actor" }
+            comment: { type: [string, "null"] }
+            policy_version: { type: string, example: v1 }
+            stop_factors:
+              type: array
+              items: { $ref: "#/components/schemas/ReasonCode" }
+
+    FactorContribution:
+      type: object
+      required: [factor, points]
+      properties:
+        factor: { type: string, example: debt_load }
+        value: { description: Значение признака }
+        points: { type: number, example: 20 }
+        max_points: { type: number, example: 80 }
+        reason_code:
+          oneOf:
+            - $ref: "#/components/schemas/ReasonCode"
+            - type: "null"
+
+    ScoreResult:
+      type: object
+      description: Выход risk.score(); финальные поля согласуются с risk/api.py
+      required: [score, grade, pd, model_version]
+      properties:
+        score: { type: number, example: 485 }
+        grade: { type: string, enum: [A, B, C, D, E] }
+        pd: { type: number, minimum: 0, maximum: 1, example: 0.01 }
+        model_version: { type: string, example: scorecard-v1 }
+        factors:
+          type: array
+          items: { $ref: "#/components/schemas/FactorContribution" }
+        reason_codes:
+          type: array
+          items: { $ref: "#/components/schemas/ReasonCode" }
+        skipped:
+          type: boolean
+          default: false
+          description: true, если скоринг не выполнялся из-за стоп-фактора
+        challenger:
+          description: Теневая модель, на решение не влияет (Should)
+          oneOf:
+            - $ref: "#/components/schemas/ScoreResult"
+            - type: "null"
+
+    ExternalSource:
+      type: string
+      enum: [EGRUL, PB, BKI, FSSP, KAD, EFRSB, SANCTIONS, TURNOVER]
+
+    ExternalCheck:
+      type: object
+      required: [source, status]
+      properties:
+        source: { $ref: "#/components/schemas/ExternalSource" }
+        status: { type: string, enum: [OK, PENDING, ERROR, SKIPPED] }
+        attempts: { type: integer }
+        latency_ms: { type: integer }
+        circuit_breaker: { type: string, enum: [CLOSED, OPEN, HALF_OPEN] }
+        received_at: { type: [string, "null"], format: date-time }
+        error: { type: [string, "null"] }
+        data:
+          type: object
+          additionalProperties: true
+          description: Нормализованный ответ источника; ПД маскируются по роли
+
+    InfoRequestKind:
+      type: string
+      enum: [DOCUMENT, TEXT]
+
+    InfoRequestCreate:
+      type: object
+      required: [what, kind, comment]
+      properties:
+        what: { type: string, example: BANK_STATEMENT_6M, description: "Код того, что нужно; текст — ru.json или comment" }
+        kind: { $ref: "#/components/schemas/InfoRequestKind" }
+        comment: { type: string, minLength: 1, example: Нужен ПТС на технику из залога }
+        due_in_days: { type: integer, minimum: 1, maximum: 30, default: 3 }
+
+    InfoRequest:
+      type: object
+      required: [id, what, kind, status, created_by, created_at, due_at]
+      properties:
+        id: { type: string, format: uuid }
+        what: { type: string }
+        kind: { $ref: "#/components/schemas/InfoRequestKind" }
+        comment: { type: [string, "null"] }
+        status: { type: string, enum: [OPEN, ANSWERED, EXPIRED] }
+        created_by: { $ref: "#/components/schemas/Actor" }
+        created_at: { type: string, format: date-time }
+        due_at: { type: string, format: date-time }
+        answer_text: { type: [string, "null"] }
+        document_ids:
+          type: array
+          items: { type: string, format: uuid }
+        answered_at: { type: [string, "null"], format: date-time }
+
+    InfoRequestResponse:
+      allOf:
+        - $ref: "#/components/schemas/VersionedCommand"
+        - type: object
+          properties:
+            text: { type: string, maxLength: 2000 }
+            document_ids:
+              type: array
+              items: { type: string, format: uuid }
+          description: Нужен текст или хотя бы один документ
+
+    DocumentKind:
+      type: string
+      enum: [BANK_STATEMENT, FINANCIAL_REPORT, COLLATERAL_DOC, OTHER]
+
+    Document:
+      type: object
+      required: [id, kind, filename, size_bytes, uploaded_at]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/DocumentKind" }
+        filename: { type: string }
+        content_type: { type: string }
+        size_bytes: { type: integer }
+        info_request_id: { type: [string, "null"], format: uuid }
+        uploaded_at: { type: string, format: date-time }
+        extracted_fields:
+          type: [object, "null"]
+          additionalProperties: true
+          description: Распознанные поля (Could, OCR)
+
+    SigningCode:
+      type: object
+      required: [code, expires_at]
+      properties:
+        code:
+          type: string
+          pattern: "^\\d{6}$"
+          example: "482913"
+          description: Демо — показывается на экране вместо SMS
+        expires_at: { type: string, format: date-time }
+
+    SignRequest:
+      allOf:
+        - $ref: "#/components/schemas/VersionedCommand"
+        - type: object
+          required: [code]
+          properties:
+            code: { type: string, pattern: "^\\d{6}$" }
+
+    Contract:
+      type: object
+      required: [id, number, status, offer]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string, example: KD-2026-000123 }
+        status: { type: string, enum: [DRAFT, READY_TO_SIGN, SIGNED] }
+        offer: { $ref: "#/components/schemas/Offer" }
+        schedule:
+          type: array
+          items: { $ref: "#/components/schemas/ScheduleItem" }
+        signed_at: { type: [string, "null"], format: date-time }
+        disbursement:
+          oneOf:
+            - $ref: "#/components/schemas/Disbursement"
+            - type: "null"
+
+    Disbursement:
+      type: object
+      required: [status, attempts]
+      properties:
+        status: { type: string, enum: [PENDING, FAILED, DONE] }
+        attempts: { type: integer }
+        loan_id: { type: [string, "null"], description: Номер кредита в АБС }
+        amount_rub: { type: integer }
+        account_mask: { type: string }
+        disbursed_at: { type: [string, "null"], format: date-time }
+
+    SlaState:
+      type: string
+      enum: [OK, WARNING, BREACHED]
+
+    QueueItem:
+      allOf:
+        - $ref: "#/components/schemas/ApplicationSummary"
+        - type: object
+          required: [organization_name, sla]
+          properties:
+            organization_name: { type: string }
+            organization_inn_masked: { type: string, example: "77••••••19" }
+            grade: { type: [string, "null"], enum: [A, B, C, D, E, null] }
+            manual_reason_codes:
+              type: array
+              items: { $ref: "#/components/schemas/ReasonCode" }
+            assignee:
+              oneOf:
+                - $ref: "#/components/schemas/Actor"
+                - type: "null"
+            sla: { $ref: "#/components/schemas/SlaState" }
+            sla_due_at: { type: string, format: date-time }
+
+    QueuePage:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/QueueItem" }
+        total: { type: integer }
+
+    Dossier:
+      type: object
+      required: [application, history]
+      properties:
+        application: { $ref: "#/components/schemas/Application" }
+        assignee:
+          oneOf:
+            - $ref: "#/components/schemas/Actor"
+            - type: "null"
+        sla: { $ref: "#/components/schemas/SlaState" }
+        sla_due_at: { type: string, format: date-time }
+        external_checks:
+          type: array
+          items: { $ref: "#/components/schemas/ExternalCheck" }
+        features:
+          type: object
+          additionalProperties: true
+          description: Снапшот признаков на момент скоринга (схема — risk/features.py)
+        score:
+          oneOf:
+            - $ref: "#/components/schemas/ScoreResult"
+            - type: "null"
+        recommendation:
+          description: Что предлагал движок (для MANUAL_REVIEW — его вариант до ручного решения)
+          oneOf:
+            - $ref: "#/components/schemas/Decision"
+            - type: "null"
+        decisions:
+          type: array
+          description: Все решения по заявке, старые сверху
+          items: { $ref: "#/components/schemas/Decision" }
+        info_requests:
+          type: array
+          items: { $ref: "#/components/schemas/InfoRequest" }
+        documents:
+          type: array
+          items: { $ref: "#/components/schemas/Document" }
+        history:
+          type: array
+          items: { $ref: "#/components/schemas/StatusTransition" }
+        ai_summary:
+          type: [string, "null"]
+          description: Резюме досье от LLM (Could)
+        available_actions:
+          type: array
+          items:
+            type: string
+            enum: [ASSIGN, RELEASE, DECIDE, REQUEST_INFO]
+
+    ManualDecisionRequest:
+      allOf:
+        - $ref: "#/components/schemas/VersionedCommand"
+        - type: object
+          required: [outcome, comment]
+          properties:
+            outcome:
+              type: string
+              enum: [APPROVED, COUNTER_OFFER, REJECTED, INFO_REQUESTED]
+            comment: { type: string, minLength: 1, example: Залог покрывает сумму, рекомендация движка подтверждена }
+            reason_codes:
+              type: array
+              items: { $ref: "#/components/schemas/ReasonCode" }
+            offers:
+              type: array
+              description: Для APPROVED (одно) и COUNTER_OFFER (2–3); ставку и платёж сервер пересчитывает сам
+              items: { $ref: "#/components/schemas/OfferDraft" }
+            info_request: { $ref: "#/components/schemas/InfoRequestCreate" }
+
+    OfferDraft:
+      type: object
+      required: [kind, product_code, amount_rub, term_months]
+      properties:
+        kind: { $ref: "#/components/schemas/AlternativeKind" }
+        product_code: { $ref: "#/components/schemas/ProductCode" }
+        amount_rub: { type: integer, minimum: 1 }
+        term_months: { type: integer, minimum: 1 }
+        umbrella_guarantee: { type: boolean, default: false }
+
+    Policy:
+      type: object
+      required: [version, params, created_at]
+      properties:
+        version: { type: string, example: v1 }
+        params:
+          type: object
+          additionalProperties: true
+          description: Пороги и ставки из policy/v1.yaml (схема — Risk & AI)
+        created_at: { type: string, format: date-time }
+        created_by:
+          oneOf:
+            - $ref: "#/components/schemas/Actor"
+            - type: "null"
+
+    PolicyUpdate:
+      type: object
+      required: [params, comment]
+      properties:
+        params:
+          type: object
+          additionalProperties: true
+        comment: { type: string, minLength: 1 }
