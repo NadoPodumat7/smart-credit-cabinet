@@ -1,7 +1,7 @@
 """Входные схемы запросов (Pydantic). Ответы собираются в app/views.py по backend/openapi.yaml,
 контрактные тесты сверяют их со схемами спеки."""
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -85,6 +85,12 @@ class OfferDraft(Input):
     amount_rub: int = Field(ge=1)
     term_months: int = Field(ge=1)
     umbrella_guarantee: bool = False
+
+
+class PolicyUpdate(Input):
+    # Только изменённые параметры: остальные берутся из активной версии.
+    params: dict[str, Any] = Field(min_length=1)
+    comment: str = Field(min_length=1, max_length=2000)
 
 
 class ManualDecisionRequest(VersionedCommand):

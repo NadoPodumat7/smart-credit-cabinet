@@ -27,7 +27,7 @@ from app.models import (
 )
 from app.models import ApplicationStatus as S
 from app.schemas import ApplicationForm, InfoRequestResponse, SignRequest
-from app.security import CurrentUser, hash_password, verify_password
+from app.security import CurrentUser, hash_password, require_org_action, verify_password
 
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 ALLOWED_CONTENT_TYPES = {"application/pdf", "image/jpeg", "image/png"}
@@ -188,6 +188,7 @@ def submit_errors(session: Session, app: Application) -> list[dict[str, Any]]:
 
 
 def submit(session: Session, user: CurrentUser, app: Application, version: int) -> None:
+    require_org_action(user, "SUBMIT")
     _check_version(app, version)
     if app.status != S.DRAFT:
         raise sm.TransitionForbidden(f"Переход {app.status} → {S.SUBMITTED} запрещён")
@@ -312,6 +313,7 @@ def add_document(
 def accept_offer(
     session: Session, user: CurrentUser, app: Application, offer_id: uuid.UUID, version: int
 ) -> None:
+    require_org_action(user, "ACCEPT_OFFER")
     offer = session.get(Offer, offer_id)
     if offer is None or offer.application_id != app.id:
         raise not_found("Предложение")
@@ -323,6 +325,7 @@ def accept_offer(
 
 
 def decline_offers(session: Session, user: CurrentUser, app: Application, version: int) -> None:
+    require_org_action(user, "DECLINE_OFFERS")
     sm.transition(session, app, S.OFFER_DECLINED, user.actor, expected_version=version)
     for offer in session.scalars(
         select(Offer).where(Offer.application_id == app.id, Offer.status == "ACTIVE")
@@ -338,6 +341,7 @@ def get_contract(session: Session, app: Application) -> Contract:
 
 
 def issue_signing_code(session: Session, user: CurrentUser, app: Application) -> tuple[str, Any]:
+    require_org_action(user, "SIGN")
     if app.status != S.SIGNING:
         raise sm.TransitionForbidden("Договор сейчас нельзя подписать")
     contract = get_contract(session, app)
@@ -358,6 +362,7 @@ def issue_signing_code(session: Session, user: CurrentUser, app: Application) ->
 
 
 def sign(session: Session, user: CurrentUser, app: Application, body: SignRequest) -> None:
+    require_org_action(user, "SIGN")
     _check_version(app, body.version)
     if app.status != S.SIGNING:
         raise sm.TransitionForbidden(f"Переход {app.status} → {S.SIGNED} запрещён")

@@ -69,7 +69,7 @@ def _command(
 def list_applications(
     session: Session = Depends(get_session), user: CurrentUser = Depends(client)
 ) -> list[dict]:
-    views = [application_view(session, app) for app in svc.list_for_org(session, user.org_inn)]
+    views = [application_view(session, app, user.org_role) for app in svc.list_for_org(session, user.org_inn)]
     return [{k: v[k] for k in SUMMARY_FIELDS if k in v} for v in views]
 
 
@@ -83,7 +83,7 @@ def create_application(
     def action() -> dict:
         app = svc.create(session, user, body)
         session.flush()
-        return application_view(session, app)
+        return application_view(session, app, user.org_role)
 
     return _command(
         session, user, key, "POST /applications", body.model_dump(mode="json"), action, status_code=201
@@ -94,7 +94,7 @@ def create_application(
 def get_application(
     app_id: uuid.UUID, session: Session = Depends(get_session), user: CurrentUser = Depends(client)
 ) -> dict:
-    return application_view(session, svc.get_for_user(session, user, app_id))
+    return application_view(session, svc.get_for_user(session, user, app_id), user.org_role)
 
 
 @router.patch("/applications/{app_id}")
@@ -108,7 +108,7 @@ def update_application(
     form = ApplicationForm.model_validate(body.model_dump(exclude_unset=True, exclude={"version"}))
     svc.update_draft(session, user, app, form, body.version)
     session.commit()
-    return application_view(session, app)
+    return application_view(session, app, user.org_role)
 
 
 @router.post("/applications/{app_id}/submit")
@@ -123,7 +123,7 @@ def submit_application(
 
     def action() -> dict:
         svc.submit(session, user, app, body.version)
-        return application_view(session, app)
+        return application_view(session, app, user.org_role)
 
     return _command(session, user, key, f"POST /applications/{app_id}/submit", body.model_dump(), action)
 
@@ -138,7 +138,7 @@ def cancel_application(
     app = svc.get_for_user(session, user, app_id)
     svc.cancel(session, user, app, body.version)
     session.commit()
-    return application_view(session, app)
+    return application_view(session, app, user.org_role)
 
 
 @router.get("/applications/{app_id}/history")
@@ -174,7 +174,7 @@ def answer_info_request(
     app = svc.get_for_user(session, user, app_id)
     svc.answer_info_request(session, user, app, request_id, body)
     session.commit()
-    return application_view(session, app)
+    return application_view(session, app, user.org_role)
 
 
 @router.get("/applications/{app_id}/documents", tags=["documents"])
@@ -238,7 +238,7 @@ def accept_offer(
 
     def action() -> dict:
         svc.accept_offer(session, user, app, offer_id, body.version)
-        return application_view(session, app)
+        return application_view(session, app, user.org_role)
 
     endpoint = f"POST /applications/{app_id}/offers/{offer_id}/accept"
     return _command(session, user, key, endpoint, body.model_dump(), action)
@@ -254,7 +254,7 @@ def decline_offers(
     app = svc.get_for_user(session, user, app_id)
     svc.decline_offers(session, user, app, body.version)
     session.commit()
-    return application_view(session, app)
+    return application_view(session, app, user.org_role)
 
 
 @router.get("/applications/{app_id}/contract", tags=["contract"])
@@ -287,7 +287,7 @@ def sign_contract(
 
     def action() -> dict:
         svc.sign(session, user, app, body)
-        return application_view(session, app)
+        return application_view(session, app, user.org_role)
 
     return _command(
         session, user, key, f"POST /applications/{app_id}/contract/sign", body.model_dump(), action

@@ -18,6 +18,9 @@ info:
     - Запрещённый переход state machine → `409 TRANSITION_FORBIDDEN`.
     - Чужая заявка для клиента не существует → `404` (защита от BOLA).
     - `x-roles` у операции — кому она доступна; проверяет `require_role()` (403 для чужой роли).
+    - `x-org-roles` — какие роли внутри организации клиента могут выполнить команду: бухгалтер
+      заполняет заявку и отвечает на дозапросы, уполномоченный ещё и подаёт, руководитель ещё и
+      принимает оферту и подписывает. Остальным — 403, а кнопок нет в `available_actions`.
     - Ошибки — `application/problem+json` (RFC 9457). Тексты — copy/ru.json → errors.{code},
       для ошибок полей — errors.{FieldError.code} с подстановкой `params`.
     - Кнопки действий фронт показывает только из `available_actions` заявки и досье.
@@ -279,6 +282,7 @@ paths:
         на запрос КИ; ошибки — 422 со списком полей, заявка остаётся черновиком.
       operationId: submitApplication
       x-roles: [CLIENT]
+      x-org-roles: [OWNER, AUTHORIZED]
       parameters:
         - $ref: "#/components/parameters/ApplicationId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -293,6 +297,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Application" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
@@ -528,6 +533,7 @@ paths:
       description: APPROVED/COUNTER_OFFER → OFFER_DECLINED.
       operationId: declineOffers
       x-roles: [CLIENT]
+      x-org-roles: [OWNER]
       parameters:
         - $ref: "#/components/parameters/ApplicationId"
       requestBody:
@@ -541,6 +547,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Application" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 
@@ -785,7 +792,7 @@ paths:
   /admin/policy:
     get:
       tags: [admin]
-      summary: Текущая версия политики (Should)
+      summary: Активная версия кредитной политики
       operationId: getPolicy
       x-roles: [ADMIN, UNDERWRITER]
       responses:
@@ -796,8 +803,11 @@ paths:
               schema: { $ref: "#/components/schemas/Policy" }
     put:
       tags: [admin]
-      summary: Новая версия порогов политики (Should)
-      description: Создаёт новую версию; старые решения сохраняют свою `policy_version` и воспроизводимы.
+      summary: Новая версия порогов и ставок
+      description: |
+        Новая версия = активная + переданные изменения (передайте только то, что меняете). Новые заявки
+        решаются по ней сразу, без релиза. Старые решения хранят свою `policy_version` и воспроизводимы.
+        Каждая правка — в аудите (кто, что было, что стало).
       operationId: updatePolicy
       x-roles: [ADMIN]
       requestBody:
@@ -2602,7 +2612,9 @@ components:
     OrgRole:
       type: string
       enum: [OWNER, ACCOUNTANT, AUTHORIZED]
-      description: Роль внутри организации клиента (Should). Подписывает и принимает оферту только OWNER.
+      description: |
+        Роль внутри организации клиента. ACCOUNTANT — заполняет анкету, отвечает на дозапросы, загружает
+        документы; AUTHORIZED — ещё и подаёт заявку; OWNER — ещё и принимает оферту и подписывает договор.
 
     Me:
       type: object
@@ -2612,7 +2624,11 @@ components:
         login: { type: string, example: client.green }
         full_name: { type: string }
         role: { $ref: "#/components/schemas/UserRole" }
-        org_role: { $ref: "#/components/schemas/OrgRole" }
+        org_role:
+          description: Роль в организации; у сотрудников банка — null
+          oneOf:
+            - $ref: "#/components/schemas/OrgRole"
+            - type: "null"
         organization:
           description: Только для клиента
           oneOf:
@@ -2835,7 +2851,7 @@ components:
               items: { $ref: "#/components/schemas/InfoRequest" }
             available_actions:
               type: array
-              description: Что клиент может сделать сейчас — фронт показывает только эти кнопки
+              description: Что текущий пользователь может сделать сейчас (с учётом роли в организации) — фронт показывает только эти кнопки
               items:
                 type: string
                 enum: [EDIT, SUBMIT, CANCEL, ANSWER_INFO_REQUEST, ACCEPT_OFFER, DECLINE_OFFERS, SIGN]
@@ -3224,13 +3240,11 @@ components:
 
     Policy:
       type: object
-      required: [version, params, created_at]
+      required: [version, params, comment, created_at]
       properties:
         version: { type: string, example: v1 }
-        params:
-          type: object
-          additionalProperties: true
-          description: Пороги и ставки из policy/v1.yaml (схема — Risk & AI)
+        params: { $ref: "#/components/schemas/PolicyParams" }
+        comment: { type: string, example: Политика v1 из исследования (B7) }
         created_at: { type: string, format: date-time }
         created_by:
           oneOf:
@@ -3242,6 +3256,48 @@ components:
       required: [params, comment]
       properties:
         params:
+          description: Только изменяемые параметры PolicyParams; остальные берутся из активной версии
           type: object
-          additionalProperties: true
-        comment: { type: string, minLength: 1 }
+          minProperties: 1
+          example: { auto_decision_limit_rub: 15000000, key_rate_pct: 17 }
+        comment: { type: string, minLength: 1, example: Подняли лимит авторешения после пилота }
+
+    GradeMap:
+      type: object
+      required: [A, B, C, D]
+      additionalProperties: false
+      properties:
+        A: { type: number }
+        B: { type: number }
+        C: { type: number }
+        D: { type: number }
+
+    PolicyParams:
+      type: object
+      description: Пороги и ставки решения. Скоринговая модель (баллы, рейтинги) — не политика.
+      additionalProperties: false
+      properties:
+        key_rate_pct: { type: number, description: "Ключевая ставка, %", example: 16.5 }
+        risk_premium_pp:
+          allOf: [{ $ref: "#/components/schemas/GradeMap" }]
+          description: Надбавка к ставке за рейтинг, п. п.
+        collateral_discount_pp: { type: number, description: "Скидка за залог, п. п.", example: 1.0 }
+        umbrella_discount_pp: { type: number, description: "Скидка за зонтичное поручительство, п. п.", example: 1.0 }
+        max_debt_load: { type: number, description: Предельная долговая нагрузка, example: 0.4 }
+        limit_multiplier:
+          allOf: [{ $ref: "#/components/schemas/GradeMap" }]
+          description: Множитель лимита по рейтингу
+        turnover_multiple:
+          type: object
+          description: Лимит не больше стольких месячных оборотов
+          additionalProperties: { type: number }
+          example: { EXPRESS: 3, OVERDRAFT: 1, CREDIT_LINE: 3, DEVELOPMENT: 3 }
+        auto_decision_limit_rub:
+          type: integer
+          description: Выше этой суммы решение принимает андеррайтер
+          example: 10000000
+        turnover_mismatch_threshold:
+          type: number
+          description: Расхождение анкеты и оборотов, при котором нужен дозапрос
+          example: 0.5
+        retry_days_after_reject: { type: integer, description: Через сколько дней можно подать снова, example: 90 }

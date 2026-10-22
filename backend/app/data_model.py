@@ -13,7 +13,7 @@ from app.models import Base
 DOC_PATH = Path(__file__).resolve().parents[2] / "docs" / "data-model.md"
 
 DESCRIPTIONS = {
-    "users": "Учётки: клиенты (по организации), андеррайтеры, админы",
+    "users": "Учётки: клиенты (руководитель, бухгалтер), андеррайтеры, админы",
     "products": "Каталог продуктов (risk/products.py)",
     "applications": "Заявка: анкета, статус, версия, таймер",
     "status_history": "Журнал переходов state machine",
@@ -28,6 +28,7 @@ DESCRIPTIONS = {
     "contracts": "Договор и хэш кода подписания",
     "disbursements": "Выдача через АБС",
     "idempotency_records": "Ответы на команды с Idempotency-Key",
+    "policies": "Версии кредитной политики: пороги и ставки (админка)",
 }
 
 

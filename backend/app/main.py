@@ -8,7 +8,7 @@ import yaml
 from fastapi import FastAPI, Request, Response, status
 
 from app import db, errors
-from app.api import applications, bank, catalog, events
+from app.api import admin, applications, bank, catalog, events
 from app.context import set_correlation_id
 
 OPENAPI_PATH = Path(__file__).resolve().parents[1] / "openapi.yaml"
@@ -21,6 +21,7 @@ app.include_router(catalog.router)
 app.include_router(applications.router)
 app.include_router(events.router)
 app.include_router(bank.router)
+app.include_router(admin.router)
 
 
 @app.middleware("http")

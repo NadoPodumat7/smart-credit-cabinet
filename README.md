@@ -40,15 +40,16 @@ TODO (Platform): Docker ≥ 24, Docker Compose v2, свободная RAM, св�
 
 | Логин | Пароль | Роль | Персона |
 |---|---|---|---|
-| client.green | TODO | Клиент | ООО «Северный ветер» — автоодобрение |
-| client.yellow | TODO | Клиент | ИП Котова А. С. — контрпредложение |
-| client.info | TODO | Клиент | ООО «Мебельная мастерская Дубрава» — дозапрос |
-| client.manual | TODO | Клиент | ООО «ТехноПром Логистик» — ручная проверка |
-| client.red | TODO | Клиент | ООО «Стройресурс-Урал» — отказ |
-| underwriter | TODO | Андеррайтер | — |
-| admin | TODO | Администратор политики | — |
+| client.green | `demo` | Клиент | ООО «Северный ветер» — автоодобрение |
+| client.yellow | `demo` | Клиент | ИП Котова А. С. — контрпредложение |
+| client.info | `demo` | Клиент | ООО «Мебельная мастерская Дубрава» — дозапрос |
+| client.manual | `demo` | Клиент | ООО «ТехноПром Логистик» — ручная проверка |
+| client.red | `demo` | Клиент | ООО «Стройресурс-Урал» — отказ |
+| underwriter | `demo` | Андеррайтер | — |
+| admin | `demo` | Администратор политики | — |
+| accountant.green, accountant.yellow, … | `demo` | Бухгалтер клиента | Та же организация, что у `client.*`: заполняет заявку и отвечает на дозапросы, но не подаёт и не подписывает |
 
-Все компании и данные вымышленные: [`data/personas.yaml`](data/personas.yaml).
+Пароль у всех демо-учёток один — `DEMO_PASSWORD` из `.env` (по умолчанию `demo`). Все компании и данные вымышленные: [`data/personas.yaml`](data/personas.yaml).
 
 ## Сценарий проверки за 15 минут
 
@@ -58,7 +59,7 @@ TODO (капитан): короткая версия [`docs/test-scenarios.md`](
 
 TODO (Platform): C4-диаграмма (контекст и контейнеры) — [`docs/architecture.md`](docs/architecture.md).
 
-TODO (Backend Core): диаграмма состояний заявки и маппинг статусов — [`docs/state-machine.md`](docs/state-machine.md); ER-модель — [`docs/data-model.md`](docs/data-model.md).
+Бэкенд: диаграмма состояний заявки и маппинг статусов — [`docs/state-machine.md`](docs/state-machine.md), ER-модель — [`docs/data-model.md`](docs/data-model.md) (обе генерируются из кода, тесты следят за актуальностью), решения и их обоснование — [`docs/backend-decisions.md`](docs/backend-decisions.md), устройство и разработка — [`docs/backend.md`](docs/backend.md).
 
 TODO (Risk & AI): скоринг, движок решения, валидация модели — [`docs/risk-model.md`](docs/risk-model.md).
 
@@ -76,7 +77,7 @@ TODO (Risk & AI): скоринг, движок решения, валидаци�
 | ollama (профиль `ai`) | Объяснение решения простым языком | Модель с открытыми весами |
 | prometheus, grafana (профиль `observability`) | Метрики и дашборд | — |
 
-TODO (Platform): авторизация — Keycloak или JWT внутри API.
+Авторизация — JWT внутри API: `POST /auth/login` → `Authorization: Bearer …`, роли CLIENT, UNDERWRITER, ADMIN и роли внутри организации клиента (руководитель, бухгалтер). Почему не Keycloak — [`docs/backend-decisions.md`](docs/backend-decisions.md), раздел 5.
 
 ## Структура репозитория
 
@@ -102,7 +103,7 @@ TODO (Platform): таблица из `.env.example` — имя, назначен
 
 ## Тесты
 
-`make test` — тесты backend и mocks. TODO: e2e на Playwright, описание CI в GitHub Actions.
+`make test` — тесты backend и mocks. Тесты бэкенда по умолчанию идут на SQLite; `TEST_DATABASE_URL=postgresql+psycopg://…` прогоняет их на Postgres (подробнее — [`docs/backend.md`](docs/backend.md)). TODO: e2e на Playwright, описание CI в GitHub Actions.
 
 ## Разработка без Docker
 
@@ -110,7 +111,10 @@ TODO (Platform): таблица из `.env.example` — имя, назначен
 
 ```bash
 docker compose up -d postgres mocks   # инфраструктура в Docker
-cd backend && uv sync && uv run uvicorn app.main:app --reload
+cd backend && uv sync                 # дальше команды из backend/
+export DATABASE_URL=postgresql+psycopg://credit:credit@localhost:5433/credit MOCKS_URL=http://localhost:8090 PYTHONPATH=..
+uv run alembic upgrade head && uv run python -m app.seed
+uv run uvicorn app.main:app --reload  # API; в другом терминале: uv run python -m app.worker
 cd mocks && uv sync && uv run pytest
 uvx pre-commit install                # хуки перед коммитом
 ```

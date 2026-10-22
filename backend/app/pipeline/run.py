@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import policy
 from app import state_machine as sm
 from app.config import settings
 from app.context import set_correlation_id
@@ -206,7 +207,7 @@ def _features(session: Session, app: Application) -> tuple[dict[str, Any], dict[
         _application_dict(app),
         sources,
         product,
-        key_rate_pct=settings.key_rate_pct,
+        key_rate_pct=policy.active(session)[1]["key_rate_pct"],
         today=date.today(),
         extra_turnover_rub=_extra_turnover(session, app.id),
     )
@@ -243,7 +244,12 @@ def _decide(session: Session, app: Application, _: Sources) -> None:
     features = stored.features if stored else _features(session, app)[0]
     product = _product(session, app.product_code)
     s = risk.score(features)
-    out = risk.decide(_application_dict(app), features, s, product, key_rate_pct=settings.key_rate_pct)
+    version, params = policy.active(session)
+    out = risk.decide(_application_dict(app), features, s, product, policy=params)
+    # Решение помнит версию политики, по которой принято, — его можно воспроизвести.
+    for verdict in (out, out.recommendation):
+        if verdict is not None:
+            verdict.policy_version = version
     apply_decision(session, app, out, sm.Actor.system("decide"))
 
 

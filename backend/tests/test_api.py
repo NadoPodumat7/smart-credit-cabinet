@@ -556,8 +556,103 @@ def test_sse_streams_history(api: Api) -> None:
     assert '"to": "SUBMITTED"' in body
 
 
+# --- Политика и роли в организации ---------------------------------------------------------
+
+
+def test_policy_read_and_versioning(api: Api) -> None:
+    uw, admin, client = api.login("underwriter"), api.login("admin"), api.login("client.green")
+    v1 = check("Policy", api.client.get("/admin/policy", headers=uw).json())
+    assert v1["version"] == "v1" and v1["params"]["auto_decision_limit_rub"] == 10_000_000
+    check_problem(api.client.get("/admin/policy", headers=client), 403, "FORBIDDEN")
+
+    body = {"params": {"auto_decision_limit_rub": 30_000_000}, "comment": "Пилот: больше авторешений"}
+    check_problem(api.client.put("/admin/policy", json=body, headers=uw), 403, "FORBIDDEN")
+    v2 = check("Policy", api.client.put("/admin/policy", json=body, headers=admin).json())
+    assert v2["version"] == "v2" and v2["params"]["auto_decision_limit_rub"] == 30_000_000
+    assert v2["params"]["key_rate_pct"] == v1["params"]["key_rate_pct"]  # остальное — из активной версии
+    assert v2["created_by"]["name"] == "Администратор Демо"
+
+    bad = api.client.put(
+        "/admin/policy", json={"params": {"max_debt_load": 5}, "comment": "x"}, headers=admin
+    )
+    assert check_problem(bad, 422, "VALIDATION_ERROR")["errors"][0]["field"] == "params.max_debt_load"
+    unknown = api.client.put("/admin/policy", json={"params": {"magic": 1}, "comment": "x"}, headers=admin)
+    check_problem(unknown, 422, "VALIDATION_ERROR")
+    assert api.client.get("/admin/policy", headers=uw).json()["version"] == "v2"
+
+
+def test_policy_change_applies_without_release(api: Api) -> None:
+    """Подняли лимит авторешения — «ручная» персона одобряется автоматически, решение помнит версию."""
+    admin = api.login("admin")
+    body = {"params": {"auto_decision_limit_rub": 30_000_000}, "comment": "Лимит 30 млн"}
+    assert api.client.put("/admin/policy", json=body, headers=admin).status_code == 200
+
+    headers = api.login("client.manual")
+    app_id = api.submit_persona("manual", headers)["id"]
+    api.drain()
+    assert api.get(headers, app_id)["status"] == "APPROVED"
+    dossier = api.client.get(f"/bank/applications/{app_id}", headers=api.login("underwriter")).json()
+    assert dossier["decisions"][-1]["policy_version"] == "v2"
+
+
+def test_policy_key_rate_moves_prices(api: Api) -> None:
+    headers = api.login("client.green")
+    before = {p["code"]: p["base_rate_pct"] for p in api.client.get("/products", headers=headers).json()}
+    api.client.put(
+        "/admin/policy",
+        json={"params": {"key_rate_pct": 21.0}, "comment": "ЦБ поднял ставку"},
+        headers=api.login("admin"),
+    )  # noqa: E501
+    after = {p["code"]: p["base_rate_pct"] for p in api.client.get("/products", headers=headers).json()}
+    assert all(round(after[c] - before[c], 2) == 4.5 for c in before)
+
+
+def test_accountant_fills_owner_submits_and_signs(api: Api) -> None:
+    accountant, owner = api.login("accountant.green"), api.login("client.green")
+    me = check("Me", api.client.get("/me", headers=accountant).json())
+    assert me["org_role"] == "ACCOUNTANT"
+
+    a = PERSONAS["green"]["application"]
+    form = {
+        "product_code": a["product"],
+        "amount_rub": a["amount"],
+        "term_months": a["term_months"],
+        "purpose": a["purpose"],
+        "declared_monthly_revenue_rub": a["declared_monthly_revenue"],
+        "current_loans_payment_rub": 150_000,
+        "consents": {"bki": {"given": True}, "pd": {"given": True}},
+    }
+    draft = api.client.post("/applications", json=form, headers=accountant).json()
+    assert "SUBMIT" not in draft["available_actions"] and "EDIT" in draft["available_actions"]
+    r = api.client.post(
+        f"/applications/{draft['id']}/submit", json={"version": draft["version"]}, headers=accountant
+    )
+    check_problem(r, 403, "FORBIDDEN")
+
+    # Руководитель видит ту же заявку своей организации и подаёт её.
+    view = api.get(owner, draft["id"])
+    assert "SUBMIT" in view["available_actions"]
+    r = api.client.post(
+        f"/applications/{draft['id']}/submit", json={"version": view["version"]}, headers=owner
+    )
+    assert r.json()["status"] == "SUBMITTED"
+    api.drain()
+
+    seen_by_accountant = api.get(accountant, draft["id"])
+    assert seen_by_accountant["status"] == "APPROVED"
+    assert seen_by_accountant["available_actions"] == []
+    offer = seen_by_accountant["decision"]["offers"][0]
+    r = api.client.post(
+        f"/applications/{draft['id']}/offers/{offer['id']}/accept",
+        json={"version": seen_by_accountant["version"]},
+        headers=accountant,
+    )
+    check_problem(r, 403, "FORBIDDEN")
+    assert api.accept_and_sign(owner, draft["id"])["status"] == "DISBURSED"
+
+
 def test_routes_match_spec() -> None:
-    """Каждый эндпоинт API описан в openapi.yaml, и каждый из спеки реализован (кроме Should)."""
+    """Каждый эндпоинт API описан в openapi.yaml, и каждый из спеки реализован."""
 
     def norm(path: str) -> str:
         return re.sub(r"\{[^}]+\}", "{}", path)
@@ -583,7 +678,7 @@ def test_routes_match_spec() -> None:
         if method in ("get", "post", "put", "patch", "delete")
     }
     assert implemented - documented == set()
-    assert documented - implemented == {("get", "/admin/policy"), ("put", "/admin/policy")}
+    assert documented - implemented == set()
 
 
 def test_worker_marks_events_processed(api: Api) -> None:
