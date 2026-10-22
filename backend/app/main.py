@@ -1,8 +1,54 @@
-from fastapi import FastAPI, Response, status
+import re
+import uuid
+from functools import cache
+from pathlib import Path
+from typing import Any
 
-from app import db
+import yaml
+from fastapi import FastAPI, Request, Response, status
+
+from app import db, errors
+from app.api import applications, bank, catalog, events
+from app.context import set_correlation_id
+
+OPENAPI_PATH = Path(__file__).resolve().parents[1] / "openapi.yaml"
+CORRELATION_HEADER = "X-Correlation-Id"
+_CORRELATION_RE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
 
 app = FastAPI(title="Credit API", version="0.1.0")
+errors.install(app)
+app.include_router(catalog.router)
+app.include_router(applications.router)
+app.include_router(events.router)
+app.include_router(bank.router)
+
+
+@app.middleware("http")
+async def correlation_id(request: Request, call_next) -> Response:
+    """X-Correlation-Id из запроса (фронт шлёт его всегда) или новый; он попадает в историю,
+    аудит, outbox и логи и возвращается в ответе."""
+    value = request.headers.get(CORRELATION_HEADER, "")
+    value = value if _CORRELATION_RE.match(value) else uuid.uuid4().hex
+    set_correlation_id(value)
+    try:
+        response = await call_next(request)
+    finally:
+        set_correlation_id(None)
+    response.headers[CORRELATION_HEADER] = value
+    return response
+
+
+@cache
+def _contract() -> dict[str, Any]:
+    return yaml.safe_load(OPENAPI_PATH.read_text(encoding="utf-8"))
+
+
+def custom_openapi() -> dict[str, Any]:
+    """Swagger /docs показывает контракт backend/openapi.yaml, а не автосгенерированную схему."""
+    return _contract()
+
+
+app.openapi = custom_openapi
 
 
 @app.get("/health", tags=["service"])

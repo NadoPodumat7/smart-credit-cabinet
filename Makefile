@@ -22,7 +22,7 @@ ps: ## Состояние сервисов
 	$(COMPOSE) ps
 
 seed: env ## Перезалить демо-данные (идемпотентно, дублей не будет)
-	$(COMPOSE) run --rm migrate python -m app.seed
+	$(COMPOSE) run --rm --build migrate python -m app.seed
 
 test: ## Тесты backend и mocks
 	cd backend && uv run pytest

@@ -17,7 +17,7 @@ info:
       возвращает исходный ответ, с другим телом → `422 IDEMPOTENCY_KEY_REUSED`.
     - Запрещённый переход state machine → `409 TRANSITION_FORBIDDEN`.
     - Чужая заявка для клиента не существует → `404` (защита от BOLA).
-    - `x-roles` у операции — кому она доступна; проверяет `require_role()`.
+    - `x-roles` у операции — кому она доступна; проверяет `require_role()` (403 для чужой роли).
     - Ошибки — `application/problem+json` (RFC 9457). Тексты — copy/ru.json → errors.{code},
       для ошибок полей — errors.{FieldError.code} с подстановкой `params`.
     - Кнопки действий фронт показывает только из `available_actions` заявки и досье.
@@ -99,7 +99,7 @@ paths:
       summary: Вход по логину и паролю
       description: |
         Демо-учётки — в README, пароль у всех один (`DEMO_PASSWORD` в .env). Токен передаётся
-        в `Authorization: Bearer …`. Решение «JWT внутри API вместо Keycloak» — в docs/decisions.md.
+        в `Authorization: Bearer …`. Решение «JWT внутри API вместо Keycloak» — docs/backend-decisions.md.
       operationId: login
       security: []
       requestBody:
@@ -212,6 +212,8 @@ paths:
       description: Организация берётся из профиля клиента. Все поля анкеты необязательны — черновик дозаполняется PATCH.
       operationId: createApplication
       x-roles: [CLIENT]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -342,12 +344,21 @@ paths:
       tags: [events]
       summary: Поток событий заявки (SSE)
       description: |
-        `text/event-stream`, событие `application.status_changed` из docs/events.md. Реализует Platform.
-        Пока SSE нет — фронтенд опрашивает `GET /applications/{id}` раз в 3 секунды.
+        `text/event-stream`, событие `application.status_changed`. `id` события — id записи истории,
+        браузер сам присылает его в `Last-Event-ID` при переподключении. Соединение живёт до 5 минут,
+        затем EventSource переподключается. Запасной вариант — опрос `GET /applications/{id}`.
       operationId: streamApplicationEvents
       x-roles: [CLIENT, UNDERWRITER]
       parameters:
         - $ref: "#/components/parameters/ApplicationId"
+        - name: access_token
+          in: query
+          description: JWT для EventSource, который не умеет заголовок Authorization
+          schema: { type: string }
+        - name: last_event_id
+          in: query
+          description: Продолжить после этого события; то же, что заголовок Last-Event-ID
+          schema: { type: integer }
       responses:
         "200":
           description: Поток событий; в `data` — JSON StatusChangedEvent
@@ -356,8 +367,9 @@ paths:
               schema:
                 type: string
               example: |
+                id: 42
                 event: application.status_changed
-                data: {"application_id":"6f1c...","from":"ENRICHING","to":"SCORING","reason":null,"correlation_id":"c0ffee","occurred_at":"2026-10-23T10:00:05Z"}
+                data: {"id":42,"application_id":"6f1c...","from":"ENRICHING","to":"SCORING","reason":null,"correlation_id":"c0ffee","occurred_at":"2026-10-23T10:00:05Z"}
         "404": { $ref: "#/components/responses/NotFound" }
 
   /applications/{id}/info-requests:
@@ -1129,7 +1141,9 @@ components:
         info_requests: []
         documents: []
         history:
-        - from: null
+        - id: 100
+          comment: null
+          from: null
           to: DRAFT
           actor: &id003
             type: CLIENT
@@ -1138,37 +1152,49 @@ components:
           reason: null
           correlation_id: c0ffee00
           occurred_at: '2026-10-23T09:30:00+03:00'
-        - from: DRAFT
+        - id: 101
+          comment: null
+          from: DRAFT
           to: SUBMITTED
           actor: *id003
           reason: null
           correlation_id: c0ffee01
           occurred_at: '2026-10-23T10:00:30+03:00'
-        - from: SUBMITTED
+        - id: 102
+          comment: null
+          from: SUBMITTED
           to: VALIDATING
           actor: *id004
           reason: null
           correlation_id: c0ffee02
           occurred_at: '2026-10-23T10:01:00+03:00'
-        - from: VALIDATING
+        - id: 103
+          comment: null
+          from: VALIDATING
           to: ENRICHING
           actor: *id004
           reason: null
           correlation_id: c0ffee03
           occurred_at: '2026-10-23T10:01:30+03:00'
-        - from: ENRICHING
+        - id: 104
+          comment: null
+          from: ENRICHING
           to: SCORING
           actor: *id004
           reason: null
           correlation_id: c0ffee04
           occurred_at: '2026-10-23T10:02:00+03:00'
-        - from: SCORING
+        - id: 105
+          comment: null
+          from: SCORING
           to: DECISION
           actor: *id004
           reason: null
           correlation_id: c0ffee05
           occurred_at: '2026-10-23T10:02:30+03:00'
-        - from: DECISION
+        - id: 106
+          comment: null
+          from: DECISION
           to: APPROVED
           actor: *id004
           reason: null
@@ -1525,43 +1551,57 @@ components:
         info_requests: []
         documents: []
         history:
-        - from: null
+        - id: 100
+          comment: null
+          from: null
           to: DRAFT
           actor: *id003
           reason: null
           correlation_id: c0ffee00
           occurred_at: '2026-10-23T09:30:00+03:00'
-        - from: DRAFT
+        - id: 101
+          comment: null
+          from: DRAFT
           to: SUBMITTED
           actor: *id003
           reason: null
           correlation_id: c0ffee01
           occurred_at: '2026-10-23T10:00:30+03:00'
-        - from: SUBMITTED
+        - id: 102
+          comment: null
+          from: SUBMITTED
           to: VALIDATING
           actor: *id004
           reason: null
           correlation_id: c0ffee02
           occurred_at: '2026-10-23T10:01:00+03:00'
-        - from: VALIDATING
+        - id: 103
+          comment: null
+          from: VALIDATING
           to: ENRICHING
           actor: *id004
           reason: null
           correlation_id: c0ffee03
           occurred_at: '2026-10-23T10:01:30+03:00'
-        - from: ENRICHING
+        - id: 104
+          comment: null
+          from: ENRICHING
           to: SCORING
           actor: *id004
           reason: null
           correlation_id: c0ffee04
           occurred_at: '2026-10-23T10:02:00+03:00'
-        - from: SCORING
+        - id: 105
+          comment: null
+          from: SCORING
           to: DECISION
           actor: *id004
           reason: null
           correlation_id: c0ffee05
           occurred_at: '2026-10-23T10:02:30+03:00'
-        - from: DECISION
+        - id: 106
+          comment: null
+          from: DECISION
           to: COUNTER_OFFER
           actor: *id004
           reason: null
@@ -1719,37 +1759,49 @@ components:
         info_requests: []
         documents: []
         history:
-        - from: null
+        - id: 100
+          comment: null
+          from: null
           to: DRAFT
           actor: *id003
           reason: null
           correlation_id: c0ffee00
           occurred_at: '2026-10-23T09:30:00+03:00'
-        - from: DRAFT
+        - id: 101
+          comment: null
+          from: DRAFT
           to: SUBMITTED
           actor: *id003
           reason: null
           correlation_id: c0ffee01
           occurred_at: '2026-10-23T10:00:30+03:00'
-        - from: SUBMITTED
+        - id: 102
+          comment: null
+          from: SUBMITTED
           to: VALIDATING
           actor: *id004
           reason: null
           correlation_id: c0ffee02
           occurred_at: '2026-10-23T10:01:00+03:00'
-        - from: VALIDATING
+        - id: 103
+          comment: null
+          from: VALIDATING
           to: ENRICHING
           actor: *id004
           reason: null
           correlation_id: c0ffee03
           occurred_at: '2026-10-23T10:01:30+03:00'
-        - from: ENRICHING
+        - id: 104
+          comment: null
+          from: ENRICHING
           to: DECISION
           actor: *id004
           reason: null
           correlation_id: c0ffee04
           occurred_at: '2026-10-23T10:02:00+03:00'
-        - from: DECISION
+        - id: 105
+          comment: null
+          from: DECISION
           to: REJECTED
           actor: *id004
           reason: BANKRUPTCY_EFRSB
@@ -1955,43 +2007,57 @@ components:
           answered_at: null
         documents: []
         history:
-        - from: null
+        - id: 100
+          comment: null
+          from: null
           to: DRAFT
           actor: *id003
           reason: null
           correlation_id: c0ffee00
           occurred_at: '2026-10-23T09:30:00+03:00'
-        - from: DRAFT
+        - id: 101
+          comment: null
+          from: DRAFT
           to: SUBMITTED
           actor: *id003
           reason: null
           correlation_id: c0ffee01
           occurred_at: '2026-10-23T10:00:30+03:00'
-        - from: SUBMITTED
+        - id: 102
+          comment: null
+          from: SUBMITTED
           to: VALIDATING
           actor: *id004
           reason: null
           correlation_id: c0ffee02
           occurred_at: '2026-10-23T10:01:00+03:00'
-        - from: VALIDATING
+        - id: 103
+          comment: null
+          from: VALIDATING
           to: ENRICHING
           actor: *id004
           reason: null
           correlation_id: c0ffee03
           occurred_at: '2026-10-23T10:01:30+03:00'
-        - from: ENRICHING
+        - id: 104
+          comment: null
+          from: ENRICHING
           to: SCORING
           actor: *id004
           reason: null
           correlation_id: c0ffee04
           occurred_at: '2026-10-23T10:02:00+03:00'
-        - from: SCORING
+        - id: 105
+          comment: null
+          from: SCORING
           to: DECISION
           actor: *id004
           reason: null
           correlation_id: c0ffee05
           occurred_at: '2026-10-23T10:02:30+03:00'
-        - from: DECISION
+        - id: 106
+          comment: null
+          from: DECISION
           to: INFO_REQUESTED
           actor: *id004
           reason: TURNOVER_MISMATCH
@@ -2203,43 +2269,57 @@ components:
         info_requests: []
         documents: []
         history:
-        - from: null
+        - id: 100
+          comment: null
+          from: null
           to: DRAFT
           actor: *id003
           reason: null
           correlation_id: c0ffee00
           occurred_at: '2026-10-23T09:30:00+03:00'
-        - from: DRAFT
+        - id: 101
+          comment: null
+          from: DRAFT
           to: SUBMITTED
           actor: *id003
           reason: null
           correlation_id: c0ffee01
           occurred_at: '2026-10-23T10:00:30+03:00'
-        - from: SUBMITTED
+        - id: 102
+          comment: null
+          from: SUBMITTED
           to: VALIDATING
           actor: *id004
           reason: null
           correlation_id: c0ffee02
           occurred_at: '2026-10-23T10:01:00+03:00'
-        - from: VALIDATING
+        - id: 103
+          comment: null
+          from: VALIDATING
           to: ENRICHING
           actor: *id004
           reason: null
           correlation_id: c0ffee03
           occurred_at: '2026-10-23T10:01:30+03:00'
-        - from: ENRICHING
+        - id: 104
+          comment: null
+          from: ENRICHING
           to: SCORING
           actor: *id004
           reason: null
           correlation_id: c0ffee04
           occurred_at: '2026-10-23T10:02:00+03:00'
-        - from: SCORING
+        - id: 105
+          comment: null
+          from: SCORING
           to: DECISION
           actor: *id004
           reason: null
           correlation_id: c0ffee05
           occurred_at: '2026-10-23T10:02:30+03:00'
-        - from: DECISION
+        - id: 106
+          comment: null
+          from: DECISION
           to: MANUAL_REVIEW
           actor: *id004
           reason: AMOUNT_OVER_AUTO_LIMIT
@@ -2370,31 +2450,41 @@ components:
         info_requests: []
         documents: []
         history:
-        - from: null
+        - id: 100
+          comment: null
+          from: null
           to: DRAFT
           actor: *id003
           reason: null
           correlation_id: c0ffee00
           occurred_at: '2026-10-23T09:30:00+03:00'
-        - from: DRAFT
+        - id: 101
+          comment: null
+          from: DRAFT
           to: SUBMITTED
           actor: *id003
           reason: null
           correlation_id: c0ffee01
           occurred_at: '2026-10-23T10:00:30+03:00'
-        - from: SUBMITTED
+        - id: 102
+          comment: null
+          from: SUBMITTED
           to: VALIDATING
           actor: *id004
           reason: null
           correlation_id: c0ffee02
           occurred_at: '2026-10-23T10:01:00+03:00'
-        - from: VALIDATING
+        - id: 103
+          comment: null
+          from: VALIDATING
           to: ENRICHING
           actor: *id004
           reason: null
           correlation_id: c0ffee03
           occurred_at: '2026-10-23T10:01:30+03:00'
-        - from: ENRICHING
+        - id: 104
+          comment: null
+          from: ENRICHING
           to: ENRICHMENT_PENDING
           actor: *id004
           reason: BKI
@@ -2451,6 +2541,8 @@ components:
             - UNAUTHORIZED
             - PAYLOAD_TOO_LARGE
             - INVALID_CREDENTIALS
+            - INTERNAL_ERROR
+            - HTTP_ERROR
         correlation_id: { type: string }
         errors:
           type: array
@@ -2750,8 +2842,9 @@ components:
 
     StatusTransition:
       type: object
-      required: [from, to, actor, occurred_at]
+      required: [id, from, to, actor, occurred_at]
       properties:
+        id: { type: integer, description: "Порядковый id записи истории; он же id события SSE" }
         from:
           oneOf:
             - $ref: "#/components/schemas/ApplicationStatus"
@@ -2759,6 +2852,7 @@ components:
         to: { $ref: "#/components/schemas/ApplicationStatus" }
         actor: { $ref: "#/components/schemas/Actor" }
         reason: { type: [string, "null"], description: "Reason code или комментарий" }
+        comment: { type: [string, "null"], description: Комментарий андеррайтера к решению }
         correlation_id: { type: string }
         occurred_at: { type: string, format: date-time }
 
@@ -2810,6 +2904,10 @@ components:
           type: array
           description: Та же строка графика, что в калькуляторе и договоре
           items: { $ref: "#/components/schemas/ScheduleItem" }
+        status:
+          type: string
+          enum: [ACTIVE, ACCEPTED, DECLINED, EXPIRED]
+          description: Принять можно только ACTIVE
 
     DecisionOutcome:
       type: string

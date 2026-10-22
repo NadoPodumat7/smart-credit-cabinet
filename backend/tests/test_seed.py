@@ -1,27 +1,16 @@
 from pathlib import Path
 
 import pytest
-from alembic import command
-from alembic.config import Config
-from sqlalchemy import Engine, create_engine, func, select
+from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app import seed
 from app.models import Product, User, UserRole
 
-BACKEND_DIR = Path(__file__).resolve().parents[1]
-
 
 @pytest.fixture
-def engine(tmp_path: Path) -> Engine:
-    """Схема из миграций, а не create_all: сид проверяется на той же схеме, что в compose."""
-    engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}")
-    config = Config(BACKEND_DIR / "alembic.ini")
-    config.attributes["configure_logger"] = False
-    with engine.begin() as connection:
-        config.attributes["connection"] = connection
-        command.upgrade(config, "head")
-    return engine
+def engine(migrated_engine: Engine) -> Engine:
+    return migrated_engine
 
 
 @pytest.fixture

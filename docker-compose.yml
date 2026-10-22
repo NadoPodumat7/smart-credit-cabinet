@@ -49,6 +49,8 @@ services:
       - |
         if [ -f alembic.ini ]; then alembic upgrade head; else echo "alembic.ini нет, миграции пропущены"; fi
         if [ -f app/seed.py ]; then python -m app.seed; else echo "app/seed.py нет, сид пропущен"; fi
+    # Сиду нужен DEMO_PASSWORD из .env.
+    env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
     depends_on:
