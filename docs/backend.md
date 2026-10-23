@@ -10,7 +10,7 @@
 | `app/api/` | Тонкие роутеры: `catalog` (вход, профиль, продукты, компании), `applications` (кабинет клиента), `bank` (кабинет сотрудника), `admin` (политика), `events` (SSE) |
 | `app/services/` | Бизнес-операции: `applications` (черновик, подача, дозапрос, оферта, подписание), `bank` (очередь, решение), `decisions` (оформление решения) |
 | `app/state_machine.py` | Таблица переходов и `transition()` — единственный способ сменить статус |
-| `app/pipeline/` | Конвейер: `run.py` (шаги и таймеры), `sources.py` (внешние источники), `risk.py` (скоринг и решение — заглушка до `risk/api.py`) |
+| `app/pipeline/` | Конвейер: `run.py` (шаги и таймеры), `sources.py` (внешние источники), `risk.py` (адаптер к `risk/api.py` от Risk & AI) |
 | `app/worker.py` | Воркер: outbox в аренду и таймеры `next_action_at` |
 | `app/policy.py` | Версии кредитной политики |
 | `app/security.py` | JWT, `require_role()`, права по ролям в организации, `mask_pd()` |
@@ -63,15 +63,16 @@ cd backend && uv run pytest -q
 |---|---|---|
 | Статусы и переходы | `TRANSITIONS` в `app/state_machine.py` | `uv run python -m app.state_machine`; новый статус — ещё enum, миграция и `copy/ru.json` |
 | Таблицы | `app/models.py` | `uv run alembic revision --autogenerate -m "…"`, проверить файл, `uv run python -m app.data_model` |
-| Пороги и ставки | `PUT /admin/policy` (без релиза) или `PolicyParams` в `app/policy.py` | — |
+| Пороги и ставки | `PUT /admin/policy` (без релиза); значения по умолчанию — `POLICY_V1` в `risk/policy.py` | новый параметр — ещё поле в `PolicyParams` (`app/policy.py`) и схема в `openapi.yaml` |
 | Продукты | `risk/products.py` | `make seed` |
 | Эндпоинт | `app/api/*` и `backend/openapi.yaml` | тест паритета роутов упадёт, если забыть спеку |
 
 ## Стыки с другими ролями
 
-- **Risk & AI.** `app/pipeline/risk.py`: `build_features()`, `score()`, `decide(…, policy=…)` и dataclass'ы
-  `ScoreOut`, `DecisionOut`, `OfferDraft`, `InfoRequestDraft`. Чтобы подключить `risk/api.py`, замените тела
-  трёх функций вызовами оттуда — конвейер и golden-тесты не меняются. Калькулятор — `risk/calc.py`.
+- **Risk & AI.** Вся логика — в `risk/`: признаки (`features.py`), scorecard, политика, `score()` и
+  `decide()` (`api.py`), продукты, калькулятор. Бэкенд вызывает их через адаптер
+  `app/pipeline/risk.py`; новая версия модели или политики подключается без правок конвейера.
+  Параметры политики админка версионирует по схеме `POLICY_V1`.
 - **Platform.** Внешние источники — `HttpSources` в `app/pipeline/sources.py` (сюда — circuit breaker и кэш).
   Проверка токена — `current_user()` в `app/security.py` (сюда — OIDC, если вернёмся к Keycloak).
 - **Капитан.** Валидаторы ИНН/ОГРН — `shared/validators.py`; тексты кодов ошибок и статусов — `copy/ru.json`.

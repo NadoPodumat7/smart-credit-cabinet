@@ -11,7 +11,6 @@ import logging
 import uuid
 from collections.abc import Callable
 from datetime import date, timedelta
-from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -27,7 +26,6 @@ from app.models import (
     ExternalCheck,
     InfoRequest,
     Offer,
-    Product,
     ScoreResult,
     StatusHistory,
     as_utc,
@@ -38,6 +36,7 @@ from app.pipeline import risk
 from app.pipeline.sources import SOURCES, Sources, fetch_all
 from app.services.applications import submit_errors
 from app.services.decisions import apply_decision, create_info_request
+from risk.features import Features
 
 log = logging.getLogger("pipeline")
 
@@ -54,28 +53,6 @@ def _lock(session: Session, app_id: uuid.UUID) -> Application | None:
     return session.scalars(
         select(Application).where(Application.id == app_id).with_for_update(skip_locked=True)
     ).first()
-
-
-def _product(session: Session, code: str) -> dict[str, Any]:
-    p = session.scalars(select(Product).where(Product.code == code)).one()
-    return {
-        "code": p.code,
-        "min_amount_rub": p.min_amount_rub,
-        "max_amount_rub": p.max_amount_rub,
-        "min_term_months": p.min_term_months,
-        "max_term_months": p.max_term_months,
-        "min_business_age_months": p.min_business_age_months,
-        "risk_params": p.risk_params,
-    }
-
-
-def _application_dict(app: Application) -> dict[str, Any]:
-    return {
-        "amount_rub": app.amount_rub,
-        "term_months": app.term_months,
-        "declared_monthly_revenue_rub": app.declared_monthly_revenue_rub,
-        "collateral": app.collateral,
-    }
 
 
 def _checks(session: Session, app_id: uuid.UUID) -> dict[str, ExternalCheck]:
@@ -105,7 +82,7 @@ def _validate(session: Session, app: Application, _: Sources) -> None:
     ir = create_info_request(
         session,
         app,
-        risk.InfoRequestDraft("FORM_INCOMPLETE", "TEXT", ", ".join(e["field"] for e in errors)),
+        risk.InfoRequestDraft("FORM_INCOMPLETE", "TEXT", comment=", ".join(e["field"] for e in errors)),
         SYSTEM,
     )
     sm.transition(
@@ -184,7 +161,12 @@ def enrich(session_factory: SessionFactory, app_id: uuid.UUID, sources: Sources)
             # Компании нет в реестре — это стоп-фактор, а не сбой источника: сразу к решению.
             sm.transition(session, app, S.DECISION, SYSTEM, reason="COMPANY_INACTIVE")
             stop = ["COMPANY_INACTIVE"]
-            apply_decision(session, app, risk.DecisionOut("REJECTED", stop, stop, retry_days=90), SYSTEM)
+            apply_decision(
+                session,
+                app,
+                risk.DecisionOut("REJECTED", stop, stop, retry_days=risk.RETRY_DAYS_AFTER_REJECT),
+                SYSTEM,
+            )
         elif failed:
             sm.transition(
                 session,
@@ -200,56 +182,53 @@ def enrich(session_factory: SessionFactory, app_id: uuid.UUID, sources: Sources)
         session.commit()
 
 
-def _features(session: Session, app: Application) -> tuple[dict[str, Any], dict[str, Any]]:
-    product = _product(session, app.product_code)
-    sources = {s: c.data or {} for s, c in _checks(session, app.id).items()}
-    features = risk.build_features(
-        _application_dict(app),
-        sources,
-        product,
-        key_rate_pct=policy.active(session)[1]["key_rate_pct"],
-        today=date.today(),
-        extra_turnover_rub=_extra_turnover(session, app.id),
+def _answered(session: Session, app_id: uuid.UUID) -> list[InfoRequest]:
+    return list(
+        session.scalars(
+            select(InfoRequest).where(InfoRequest.application_id == app_id, InfoRequest.status == "ANSWERED")
+        )
     )
-    return features, product
 
 
 def _score(session: Session, app: Application, _: Sources) -> None:
-    features, _product_dict = _features(session, app)
-    s = risk.score(features)
+    """SCORING: признаки → risk.api.score(). Снимок признаков сохраняем — по нему решение воспроизводимо."""
+    form = risk.application_form(app)
+    sources = {code: c.data or {} for code, c in _checks(session, app.id).items()}
+    features = risk.features(sources, form, date.today(), extra_turnover_rub=_extra_turnover(session, app.id))
+    _, params = policy.active(session)
+    result = risk.score(features, form, params)
     session.add(
         ScoreResult(
             application_id=app.id,
-            model_version=s.model_version,
-            score=s.score,
-            grade=s.grade,
-            pd=s.pd,
-            factors=s.factors,
-            reason_codes=s.reason_codes,
-            skipped=s.skipped,
-            features=features,
+            model_version=result.model_version,
+            score=result.score,
+            grade=result.grade,
+            pd=result.pd,
+            factors=risk.score_factors(result),
+            reason_codes=list(result.reason_codes),
+            skipped=result.skipped,
+            features=features.to_dict(),
             created_at=utcnow(),
         )
     )
-    sm.transition(session, app, S.DECISION, SYSTEM, reason="SKIPPED_STOP_FACTOR" if s.skipped else None)
+    sm.transition(session, app, S.DECISION, SYSTEM, reason="SKIPPED_STOP_FACTOR" if result.skipped else None)
 
 
 def _decide(session: Session, app: Application, _: Sources) -> None:
-    # Решение — по сохранённому снапшоту признаков: его же видит андеррайтер, расчёт воспроизводим.
+    """DECISION: risk.api.decide() по сохранённым признакам и баллу — то же, что видит андеррайтер."""
     stored = session.scalars(
         select(ScoreResult)
         .where(ScoreResult.application_id == app.id)
         .order_by(ScoreResult.created_at.desc())
     ).first()
-    features = stored.features if stored else _features(session, app)[0]
-    product = _product(session, app.product_code)
-    s = risk.score(features)
-    version, params = policy.active(session)
-    out = risk.decide(_application_dict(app), features, s, product, policy=params)
-    # Решение помнит версию политики, по которой принято, — его можно воспроизвести.
-    for verdict in (out, out.recommendation):
-        if verdict is not None:
-            verdict.policy_version = version
+    _, params = policy.active(session)
+    out = risk.decide(
+        Features.from_dict(stored.features),
+        risk.application_form(app),
+        risk.score_from_row(stored),
+        params,
+        answered_info_requests=[ir.what for ir in _answered(session, app.id)],
+    )
     apply_decision(session, app, out, sm.Actor.system("decide"))
 
 

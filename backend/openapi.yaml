@@ -3244,7 +3244,7 @@ components:
       properties:
         version: { type: string, example: v1 }
         params: { $ref: "#/components/schemas/PolicyParams" }
-        comment: { type: string, example: Политика v1 из исследования (B7) }
+        comment: { type: string, example: Политика v1 от Risk & AI (risk/policy.py) }
         created_at: { type: string, format: date-time }
         created_by:
           oneOf:
@@ -3256,11 +3256,13 @@ components:
       required: [params, comment]
       properties:
         params:
-          description: Только изменяемые параметры PolicyParams; остальные берутся из активной версии
+          description: |
+            Только изменяемые параметры PolicyParams, вложенные объекты сливаются:
+            `{"grade_premium_pp": {"C": 4}}` меняет только рейтинг C. Остальное — из активной версии.
           type: object
           minProperties: 1
-          example: { auto_decision_limit_rub: 15000000, key_rate_pct: 17 }
-        comment: { type: string, minLength: 1, example: Подняли лимит авторешения после пилота }
+          example: { key_rate_pct: 16.5, grade_premium_pp: { C: 4.0 } }
+        comment: { type: string, minLength: 1, example: ЦБ поднял ключевую ставку }
 
     GradeMap:
       type: object
@@ -3274,30 +3276,47 @@ components:
 
     PolicyParams:
       type: object
-      description: Пороги и ставки решения. Скоринговая модель (баллы, рейтинги) — не политика.
+      description: |
+        Параметры кредитной политики Risk & AI (risk/policy.py, POLICY_V1). Скоринговая модель
+        (баллы, рейтинги) — не политика: её версия в ScoreResult.model_version.
       additionalProperties: false
       properties:
-        key_rate_pct: { type: number, description: "Ключевая ставка, %", example: 16.5 }
-        risk_premium_pp:
+        key_rate_pct: { type: number, description: "Ключевая ставка ЦБ, %", example: 14.0 }
+        grade_premium_pp:
           allOf: [{ $ref: "#/components/schemas/GradeMap" }]
           description: Надбавка к ставке за рейтинг, п. п.
-        collateral_discount_pp: { type: number, description: "Скидка за залог, п. п.", example: 1.0 }
-        umbrella_discount_pp: { type: number, description: "Скидка за зонтичное поручительство, п. п.", example: 1.0 }
-        max_debt_load: { type: number, description: Предельная долговая нагрузка, example: 0.4 }
-        limit_multiplier:
-          allOf: [{ $ref: "#/components/schemas/GradeMap" }]
-          description: Множитель лимита по рейтингу
-        turnover_multiple:
+        grade_limit_multiplier:
           type: object
-          description: Лимит не больше стольких месячных оборотов
-          additionalProperties: { type: number }
-          example: { EXPRESS: 3, OVERDRAFT: 1, CREDIT_LINE: 3, DEVELOPMENT: 3 }
-        auto_decision_limit_rub:
-          type: integer
-          description: Выше этой суммы решение принимает андеррайтер
-          example: 10000000
-        turnover_mismatch_threshold:
+          description: Множитель лимита по рейтингу (E — 0, отказ)
+          required: [A, B, C, D, E]
+          additionalProperties: false
+          properties:
+            A: { type: number }
+            B: { type: number }
+            C: { type: number }
+            D: { type: number }
+            E: { type: number }
+        max_debt_load: { type: number, description: "Все платежи по кредитам не больше этой доли оборота", example: 0.4 }
+        collateral_discount_pp: { type: number, description: "Скидка к ставке, если залог покрывает сумму, п. п.", example: 1.0 }
+        collateral_ltv: { type: number, description: Не больше этой доли стоимости залога, example: 0.8 }
+        turnover_mismatch_info_request:
           type: number
-          description: Расхождение анкеты и оборотов, при котором нужен дозапрос
+          description: Выручка в анкете выше оборотов на эту долю — просим выписку
           example: 0.5
-        retry_days_after_reject: { type: integer, description: Через сколько дней можно подать снова, example: 90 }
+        stop_overdue_days: { type: integer, description: Просрочка в БКИ от стольких дней — стоп-фактор, example: 90 }
+        umbrella:
+          type: object
+          description: Зонтичное поручительство Корпорации МСП
+          additionalProperties: false
+          properties:
+            share: { type: number, description: Доля кредита под поручительством, example: 0.5 }
+            excluded_okved_prefixes:
+              type: array
+              items: { type: string }
+              example: ["47"]
+            grades:
+              type: array
+              items: { type: string, enum: [A, B, C, D] }
+        amount_step_rub: { type: integer, description: Суммы в контрпредложениях округляем вниз до шага, example: 100000 }
+        max_client_reasons: { type: integer, description: Сколько причин показывать клиенту, example: 3 }
+        info_request_due_days: { type: integer, description: Срок ответа на дозапрос конвейера, дней, example: 3 }

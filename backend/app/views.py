@@ -26,6 +26,7 @@ from app.models import (
 )
 from app.models import ApplicationStatus as S
 from app.security import mask_pd, org_allows
+from risk.policy import base_rate_pct
 
 SLA_HOURS = 8
 SLA_WARNING_HOURS = 2
@@ -62,7 +63,7 @@ def actor_view(actor_type: str, actor_id: uuid.UUID | None, name: str | None) ->
     return {"type": actor_type, "user_id": str(actor_id) if actor_id else None, "name": name}
 
 
-def product_view(product: Product, key_rate_pct: float) -> dict[str, Any]:
+def product_view(product: Product, policy: dict[str, Any]) -> dict[str, Any]:
     params = product.risk_params or {}
     return {
         "code": product.code,
@@ -74,7 +75,7 @@ def product_view(product: Product, key_rate_pct: float) -> dict[str, Any]:
         "max_term_months": product.max_term_months,
         "min_business_age_months": product.min_business_age_months,
         "collateral_required": bool(params.get("collateral_required")),
-        "base_rate_pct": round(key_rate_pct + params.get("spread_pp", 0), 2),
+        "base_rate_pct": base_rate_pct({"risk_params": params}, policy),
     }
 
 

@@ -90,8 +90,8 @@ def list_products(
     session: Session = Depends(get_session), _: CurrentUser = Depends(current_user)
 ) -> list[dict]:
     products = session.scalars(select(Product).where(Product.is_active).order_by(Product.min_amount_rub))
-    key_rate = policy.active(session)[1]["key_rate_pct"]
-    return [product_view(p, key_rate) for p in products]
+    _, params = policy.active(session)
+    return [product_view(p, params) for p in products]
 
 
 @router.post("/products/{code}/calculate", tags=["products"])
@@ -115,8 +115,8 @@ def calculate_payment(
         errors.append(field_error("term_months", "TERM_ABOVE_MAX", max=product.max_term_months))
     if errors:
         raise validation(errors)
-    key_rate = policy.active(session)[1]["key_rate_pct"]
-    rate = body.rate_pct or product_view(product, key_rate)["base_rate_pct"]
+    _, params = policy.active(session)
+    rate = body.rate_pct or product_view(product, params)["base_rate_pct"]
     return calculate(body.amount_rub, body.term_months, rate, date.today())
 
 
