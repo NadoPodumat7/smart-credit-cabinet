@@ -1,0 +1,54 @@
+meta {
+  name: Бухгалтер создаёт заявку
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/applications
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{idemKey}}
+}
+
+auth:bearer {
+  token: {{accToken}}
+}
+
+body:json {
+  {
+    "product_code": "EXPRESS",
+    "amount_rub": 3000000,
+    "term_months": 24,
+    "purpose": "Пополнение оборотных средств",
+    "goal": "working",
+    "declared_monthly_revenue_rub": 3100000,
+    "current_loans_payment_rub": 150000,
+    "consents": {
+      "bki": {
+        "given": true
+      },
+      "pd": {
+        "given": true
+      }
+    }
+  }
+}
+
+script:pre-request {
+  bru.setVar("idemKey", "bruno-" + Date.now() + "-" + Math.random().toString(16).slice(2));
+}
+
+script:post-response {
+  bru.setVar("appId", res.body.id);
+  bru.setVar("version", res.body.version);
+}
+
+tests {
+  test("статус 201", function () {
+    expect(res.status).to.equal(201);
+  });
+}

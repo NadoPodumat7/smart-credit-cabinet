@@ -1,0 +1,25 @@
+meta {
+  name: Получить код подписания
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/applications/{{appId}}/contract/code
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+script:post-response {
+  bru.setVar("code", res.body.code);
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+}

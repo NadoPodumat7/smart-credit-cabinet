@@ -1,0 +1,26 @@
+meta {
+  name: Активная политика
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/admin/policy
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+script:post-response {
+  bru.setVar("keyRate", res.body.params.key_rate_pct);
+  bru.setVar("keyRateUp", Math.round((res.body.params.key_rate_pct + 2.5) * 100) / 100);
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+}

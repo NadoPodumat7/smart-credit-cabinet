@@ -1,0 +1,31 @@
+meta {
+  name: Повтор с version 1 — 409 VERSION_CONFLICT
+  type: http
+  seq: 5
+}
+
+patch {
+  url: {{baseUrl}}/applications/{{appId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "version": 1,
+    "amount_rub": 2000000
+  }
+}
+
+tests {
+  test("статус 409", function () {
+    expect(res.status).to.equal(409);
+  });
+  test("code", function () {
+    expect(res.body.code).to.equal("VERSION_CONFLICT");
+  });
+}

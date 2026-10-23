@@ -1,0 +1,25 @@
+meta {
+  name: Досье после ответа
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/bank/applications/{{appId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{uwToken}}
+}
+
+script:post-response {
+  bru.setVar("version", res.body.application.version);
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+}

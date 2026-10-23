@@ -1,0 +1,20 @@
+meta {
+  name: Без токена — 401
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/me
+  body: none
+  auth: none
+}
+
+tests {
+  test("статус 401", function () {
+    expect(res.status).to.equal(401);
+  });
+  test("code", function () {
+    expect(res.body.code).to.equal("UNAUTHORIZED");
+  });
+}

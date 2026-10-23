@@ -1,0 +1,24 @@
+meta {
+  name: Неверный ИНН — 422 (TS-07.1)
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/companies/7743158810
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+tests {
+  test("статус 422", function () {
+    expect(res.status).to.equal(422);
+  });
+  test("errors.0.code", function () {
+    expect(res.body.errors[0].code).to.equal("INN_CHECKSUM");
+  });
+}

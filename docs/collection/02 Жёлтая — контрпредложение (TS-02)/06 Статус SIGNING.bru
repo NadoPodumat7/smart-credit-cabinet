@@ -1,0 +1,33 @@
+meta {
+  name: Статус: SIGNING
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/applications/{{appId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+script:pre-request {
+  // конвейер асинхронный: ждём воркер и ответы моков
+  await bru.sleep(4000);
+}
+
+script:post-response {
+  bru.setVar("version", res.body.version);
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("status", function () {
+    expect(res.body.status).to.equal("SIGNING");
+  });
+}

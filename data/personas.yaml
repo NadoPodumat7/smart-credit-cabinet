@@ -183,7 +183,7 @@ personas:
       final_decision: APPROVED
       decision_type: MANUAL
       statuses: [DRAFT, SUBMITTED, VALIDATING, ENRICHING, SCORING, DECISION, MANUAL_REVIEW,
-                 INFO_REQUESTED, VALIDATING, MANUAL_REVIEW, APPROVED,
+                 INFO_REQUESTED, MANUAL_REVIEW, APPROVED,   # ответ на ручной дозапрос — сразу к андеррайтеру
                  OFFER_ACCEPTED, SIGNING, SIGNED, DISBURSING, DISBURSED]
       notes: "Нагрузка (1,2 млн + ~0,64 млн) / 12 млн ≈ 15%."
 

@@ -1,0 +1,36 @@
+meta {
+  name: Подписать договор
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/applications/{{appId}}/contract/sign
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{idemKey}}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "version": {{version}},
+    "code": "{{code}}"
+  }
+}
+
+script:pre-request {
+  bru.setVar("idemKey", "bruno-" + Date.now() + "-" + Math.random().toString(16).slice(2));
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+}

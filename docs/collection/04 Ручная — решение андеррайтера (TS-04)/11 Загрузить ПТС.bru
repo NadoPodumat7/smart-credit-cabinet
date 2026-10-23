@@ -1,0 +1,30 @@
+meta {
+  name: Загрузить ПТС
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/applications/{{appId}}/documents
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:multipart-form {
+  kind: COLLATERAL_DOC
+  file: @file(files/statement.pdf)
+}
+
+script:post-response {
+  bru.setVar("docId", res.body.id);
+}
+
+tests {
+  test("статус 201", function () {
+    expect(res.status).to.equal(201);
+  });
+}

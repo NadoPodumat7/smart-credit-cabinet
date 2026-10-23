@@ -1,0 +1,24 @@
+meta {
+  name: Компания по ИНН (автозаполнение)
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/companies/7743158819
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("inn", function () {
+    expect(res.body.inn).to.equal("7743158819");
+  });
+}

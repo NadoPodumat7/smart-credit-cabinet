@@ -1,0 +1,36 @@
+meta {
+  name: Изменить с version 1 — 200
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/applications/{{appId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "version": 1,
+    "amount_rub": 1000000
+  }
+}
+
+script:post-response {
+  bru.setVar("version", res.body.version);
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+}
+
+docs {
+  Первый PATCH с version 1 проходит, повтор ниже с той же версией — уже устаревший.
+}

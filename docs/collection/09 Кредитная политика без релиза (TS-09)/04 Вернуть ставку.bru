@@ -1,0 +1,33 @@
+meta {
+  name: Вернуть ставку
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{baseUrl}}/admin/policy
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "params": {
+      "key_rate_pct": {{keyRate}}
+    },
+    "comment": "Вернули ставку после демо"
+  }
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("params.key_rate_pct", function () {
+    expect(res.body.params.key_rate_pct).to.equal(Number(bru.getVar("keyRate")));
+  });
+}

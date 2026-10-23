@@ -1,0 +1,34 @@
+meta {
+  name: Дозапрос: ПТС
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/bank/applications/{{appId}}/info-requests
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{uwToken}}
+}
+
+body:json {
+  {
+    "version": {{version}},
+    "what": "VEHICLE_PASSPORT",
+    "kind": "DOCUMENT",
+    "comment": "Пришлите ПТС на технику из залога"
+  }
+}
+
+script:post-response {
+  bru.setVar("irId", res.body.id);
+}
+
+tests {
+  test("статус 201", function () {
+    expect(res.status).to.equal(201);
+  });
+}

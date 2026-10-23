@@ -1,0 +1,24 @@
+meta {
+  name: Продукты
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/products
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("элементов: 4", function () {
+    expect(res.body.length).to.equal(4);
+  });
+}

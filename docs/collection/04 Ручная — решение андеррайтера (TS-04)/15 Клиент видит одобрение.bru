@@ -1,0 +1,28 @@
+meta {
+  name: Клиент видит одобрение
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{baseUrl}}/applications/{{appId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+script:post-response {
+  bru.setVar("version", res.body.version);
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("status", function () {
+    expect(res.body.status).to.equal("APPROVED");
+  });
+}

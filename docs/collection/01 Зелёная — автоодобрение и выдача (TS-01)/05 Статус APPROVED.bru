@@ -1,0 +1,34 @@
+meta {
+  name: Статус: APPROVED
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/applications/{{appId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+script:pre-request {
+  // конвейер асинхронный: ждём воркер и ответы моков
+  await bru.sleep(8000);
+}
+
+script:post-response {
+  bru.setVar("version", res.body.version);
+  bru.setVar("offerId", res.body.decision.offers[0].id);
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("status", function () {
+    expect(res.body.status).to.equal("APPROVED");
+  });
+}

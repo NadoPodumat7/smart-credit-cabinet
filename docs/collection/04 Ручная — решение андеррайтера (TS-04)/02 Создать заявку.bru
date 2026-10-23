@@ -1,0 +1,61 @@
+meta {
+  name: Создать заявку
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/applications
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{idemKey}}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "product_code": "DEVELOPMENT",
+    "amount_rub": 25000000,
+    "term_months": 60,
+    "purpose": "Покупка 5 грузовых автомобилей",
+    "goal": "equipment",
+    "declared_monthly_revenue_rub": 12500000,
+    "current_loans_payment_rub": 1200000,
+    "collateral": {
+      "type": "VEHICLES",
+      "value_rub": 32000000
+    },
+    "consents": {
+      "bki": {
+        "given": true
+      },
+      "pd": {
+        "given": true
+      }
+    }
+  }
+}
+
+script:pre-request {
+  bru.setVar("idemKey", "bruno-" + Date.now() + "-" + Math.random().toString(16).slice(2));
+}
+
+script:post-response {
+  bru.setVar("appId", res.body.id);
+  bru.setVar("version", res.body.version);
+}
+
+tests {
+  test("статус 201", function () {
+    expect(res.status).to.equal(201);
+  });
+  test("status", function () {
+    expect(res.body.status).to.equal("DRAFT");
+  });
+}

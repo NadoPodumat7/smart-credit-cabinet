@@ -1,0 +1,31 @@
+meta {
+  name: Взять в работу
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/bank/applications/{{appId}}/assign
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{uwToken}}
+}
+
+body:json {
+  {
+    "version": {{version}}
+  }
+}
+
+script:post-response {
+  bru.setVar("version", res.body.application.version);
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+}

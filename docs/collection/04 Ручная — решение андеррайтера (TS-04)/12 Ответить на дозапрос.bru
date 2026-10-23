@@ -1,0 +1,34 @@
+meta {
+  name: Ответить на дозапрос
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/applications/{{appId}}/info-requests/{{irId}}/response
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "version": {{version}},
+    "document_ids": [
+      "{{docId}}"
+    ],
+    "text": "ПТС загружены"
+  }
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("status", function () {
+    expect(res.body.status).to.equal("MANUAL_REVIEW");
+  });
+}

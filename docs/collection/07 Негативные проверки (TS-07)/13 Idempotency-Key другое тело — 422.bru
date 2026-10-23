@@ -1,0 +1,34 @@
+meta {
+  name: Idempotency-Key: другое тело — 422
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/applications
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{fixedKey}}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "purpose": "Другое"
+  }
+}
+
+tests {
+  test("статус 422", function () {
+    expect(res.status).to.equal(422);
+  });
+  test("code", function () {
+    expect(res.body.code).to.equal("IDEMPOTENCY_KEY_REUSED");
+  });
+}

@@ -1,0 +1,30 @@
+meta {
+  name: Бухгалтер подаёт — 403
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/applications/{{appId}}/submit
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accToken}}
+}
+
+body:json {
+  {
+    "version": {{version}}
+  }
+}
+
+tests {
+  test("статус 403", function () {
+    expect(res.status).to.equal(403);
+  });
+  test("code", function () {
+    expect(res.body.code).to.equal("FORBIDDEN");
+  });
+}

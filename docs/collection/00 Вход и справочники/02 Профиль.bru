@@ -1,0 +1,27 @@
+meta {
+  name: Профиль
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("role", function () {
+    expect(res.body.role).to.equal("CLIENT");
+  });
+  test("org_role", function () {
+    expect(res.body.org_role).to.equal("OWNER");
+  });
+}

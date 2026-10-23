@@ -1,0 +1,31 @@
+meta {
+  name: Вход: client.red
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "login": "client.red",
+    "password": "{{password}}"
+  }
+}
+
+script:post-response {
+  bru.setVar("redToken", res.body.access_token);
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("me.login", function () {
+    expect(res.body.me.login).to.equal("client.red");
+  });
+}

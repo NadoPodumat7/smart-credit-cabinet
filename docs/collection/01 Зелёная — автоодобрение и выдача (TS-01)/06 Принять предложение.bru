@@ -1,0 +1,35 @@
+meta {
+  name: Принять предложение
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/applications/{{appId}}/offers/{{offerId}}/accept
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{idemKey}}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "version": {{version}}
+  }
+}
+
+script:pre-request {
+  bru.setVar("idemKey", "bruno-" + Date.now() + "-" + Math.random().toString(16).slice(2));
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+}

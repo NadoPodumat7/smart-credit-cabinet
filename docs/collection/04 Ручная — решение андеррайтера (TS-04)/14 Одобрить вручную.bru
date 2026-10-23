@@ -1,0 +1,45 @@
+meta {
+  name: Одобрить вручную
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/bank/applications/{{appId}}/decision
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{idemKey}}
+}
+
+auth:bearer {
+  token: {{uwToken}}
+}
+
+body:json {
+  {
+    "version": {{version}},
+    "outcome": "APPROVED",
+    "comment": "Залог покрывает сумму",
+    "offers": [
+      {
+        "kind": "REQUESTED",
+        "product_code": "DEVELOPMENT",
+        "amount_rub": 25000000,
+        "term_months": 60
+      }
+    ]
+  }
+}
+
+script:pre-request {
+  bru.setVar("idemKey", "bruno-" + Date.now() + "-" + Math.random().toString(16).slice(2));
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+}

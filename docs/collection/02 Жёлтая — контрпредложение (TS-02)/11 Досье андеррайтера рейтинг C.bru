@@ -1,0 +1,27 @@
+meta {
+  name: Досье андеррайтера: рейтинг C
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/bank/applications/{{appId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{uwToken}}
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("score.grade", function () {
+    expect(res.body.score.grade).to.equal("C");
+  });
+  test("score.score", function () {
+    expect(res.body.score.score).to.equal(290);
+  });
+}

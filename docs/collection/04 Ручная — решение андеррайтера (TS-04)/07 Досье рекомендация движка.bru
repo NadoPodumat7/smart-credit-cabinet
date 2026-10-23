@@ -1,0 +1,28 @@
+meta {
+  name: Досье: рекомендация движка
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/bank/applications/{{appId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{uwToken}}
+}
+
+script:post-response {
+  bru.setVar("version", res.body.application.version);
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("recommendation.outcome", function () {
+    expect(res.body.recommendation.outcome).to.equal("APPROVED");
+  });
+}

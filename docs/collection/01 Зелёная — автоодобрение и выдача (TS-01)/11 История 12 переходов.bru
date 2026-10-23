@@ -1,0 +1,24 @@
+meta {
+  name: История: 12 переходов
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/applications/{{appId}}/history
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("элементов: 12", function () {
+    expect(res.body.length).to.equal(12);
+  });
+}

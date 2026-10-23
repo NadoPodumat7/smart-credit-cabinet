@@ -1,0 +1,33 @@
+meta {
+  name: DRAFT → APPROVED — 409 TRANSITION_FORBIDDEN
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/bank/applications/{{appId}}/decision
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{uwToken}}
+}
+
+body:json {
+  {
+    "version": {{version}},
+    "outcome": "APPROVED",
+    "comment": "в обход",
+    "offers": []
+  }
+}
+
+tests {
+  test("статус 409", function () {
+    expect(res.status).to.equal(409);
+  });
+  test("code", function () {
+    expect(res.body.code).to.equal("TRANSITION_FORBIDDEN");
+  });
+}

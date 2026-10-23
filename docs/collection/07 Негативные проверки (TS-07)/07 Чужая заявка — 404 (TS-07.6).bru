@@ -1,0 +1,24 @@
+meta {
+  name: Чужая заявка — 404 (TS-07.6)
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/applications/{{appId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{redToken}}
+}
+
+tests {
+  test("статус 404", function () {
+    expect(res.status).to.equal(404);
+  });
+  test("code", function () {
+    expect(res.body.code).to.equal("NOT_FOUND");
+  });
+}

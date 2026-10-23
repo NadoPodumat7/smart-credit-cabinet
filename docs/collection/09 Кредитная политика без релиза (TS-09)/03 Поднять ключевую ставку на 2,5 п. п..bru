@@ -1,0 +1,33 @@
+meta {
+  name: Поднять ключевую ставку на 2,5 п. п.
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{baseUrl}}/admin/policy
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  {
+    "params": {
+      "key_rate_pct": {{keyRateUp}}
+    },
+    "comment": "ЦБ поднял ключевую ставку"
+  }
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("params.key_rate_pct", function () {
+    expect(res.body.params.key_rate_pct).to.equal(Number(bru.getVar("keyRateUp")));
+  });
+}

@@ -1,0 +1,28 @@
+meta {
+  name: Калькулятор платежа
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/products/EXPRESS/calculate
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "amount_rub": 3000000,
+    "term_months": 24
+  }
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+}

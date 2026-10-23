@@ -1,0 +1,21 @@
+meta {
+  name: Очередь андеррайтера
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/bank/queue
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{uwToken}}
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+}

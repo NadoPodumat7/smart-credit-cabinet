@@ -1,0 +1,39 @@
+meta {
+  name: Idempotency-Key: первый запрос
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/applications
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{fixedKey}}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "purpose": "Тест"
+  }
+}
+
+script:pre-request {
+  bru.setVar("fixedKey", "bruno-" + Date.now() + "-" + Math.random().toString(16).slice(2));
+}
+
+script:post-response {
+  bru.setVar("firstId", res.body.id);
+}
+
+tests {
+  test("статус 201", function () {
+    expect(res.status).to.equal(201);
+  });
+}
