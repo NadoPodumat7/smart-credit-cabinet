@@ -117,7 +117,9 @@ def apply_decision(
         next_action_at = utcnow() + timedelta(days=settings.offer_ttl_days)
         context = {"expires_at": next_action_at.isoformat()}
     elif out.outcome == S.INFO_REQUESTED and out.info_request is not None:
-        ir = create_info_request(session, app, out.info_request, actor, info_due_in_days)
+        # Срок — от андеррайтера или из политики (info_request_due_days), иначе из настроек.
+        due = info_due_in_days or out.info_request.due_in_days
+        ir = create_info_request(session, app, out.info_request, actor, due)
         next_action_at = ir.due_at
         context = {"what": [ir.what], "due_date": ir.due_at.isoformat()}
     elif out.outcome == S.REJECTED:

@@ -19,9 +19,6 @@ class Settings(BaseSettings):
     source_timeout_seconds: float = 5.0
     source_attempts: int = 3
 
-    # Ключевая ставка, %: ставка = ключевая + спред продукта + премия за рейтинг.
-    key_rate_pct: float = 16.5
-
     # Сроки, дни/минуты.
     offer_ttl_days: int = 5
     signing_ttl_days: int = 3

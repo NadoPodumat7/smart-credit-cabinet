@@ -23,6 +23,7 @@ from app.main import app
 from app.models import Application, OutboxEvent, User, UserRole, utcnow
 from app.pipeline.sources import get_sources
 from app.security import hash_password
+from risk.policy import POLICY_V1
 
 SPEC = yaml.safe_load((Path(__file__).resolve().parents[1] / "openapi.yaml").read_text(encoding="utf-8"))
 PERSONAS = {p["id"]: p for p in seed.load_personas(seed.personas_path())}
@@ -562,14 +563,17 @@ def test_sse_streams_history(api: Api) -> None:
 def test_policy_read_and_versioning(api: Api) -> None:
     uw, admin, client = api.login("underwriter"), api.login("admin"), api.login("client.green")
     v1 = check("Policy", api.client.get("/admin/policy", headers=uw).json())
-    assert v1["version"] == "v1" and v1["params"]["auto_decision_limit_rub"] == 10_000_000
+    assert v1["version"] == "v1"
+    assert v1["params"]["key_rate_pct"] == POLICY_V1["key_rate_pct"]  # значения — из risk/policy.py
     check_problem(api.client.get("/admin/policy", headers=client), 403, "FORBIDDEN")
 
-    body = {"params": {"auto_decision_limit_rub": 30_000_000}, "comment": "Пилот: больше авторешений"}
+    body = {"params": {"grade_premium_pp": {"C": 4.0}}, "comment": "Рейтинг C дороже"}
     check_problem(api.client.put("/admin/policy", json=body, headers=uw), 403, "FORBIDDEN")
     v2 = check("Policy", api.client.put("/admin/policy", json=body, headers=admin).json())
-    assert v2["version"] == "v2" and v2["params"]["auto_decision_limit_rub"] == 30_000_000
-    assert v2["params"]["key_rate_pct"] == v1["params"]["key_rate_pct"]  # остальное — из активной версии
+    assert v2["version"] == "v2" and v2["params"]["grade_premium_pp"]["C"] == 4.0
+    # Глубокое слияние: остальные рейтинги и параметры — из активной версии.
+    assert v2["params"]["grade_premium_pp"]["A"] == v1["params"]["grade_premium_pp"]["A"]
+    assert v2["params"]["key_rate_pct"] == v1["params"]["key_rate_pct"]
     assert v2["created_by"]["name"] == "Администратор Демо"
 
     bad = api.client.put(
@@ -582,15 +586,15 @@ def test_policy_read_and_versioning(api: Api) -> None:
 
 
 def test_policy_change_applies_without_release(api: Api) -> None:
-    """Подняли лимит авторешения — «ручная» персона одобряется автоматически, решение помнит версию."""
+    """Порог дозапроса опустили до 3% — «зелёную» (выручка на 3,2% выше оборотов) просят прислать выписку."""
     admin = api.login("admin")
-    body = {"params": {"auto_decision_limit_rub": 30_000_000}, "comment": "Лимит 30 млн"}
+    body = {"params": {"turnover_mismatch_info_request": 0.03}, "comment": "Строже сверяем выручку"}
     assert api.client.put("/admin/policy", json=body, headers=admin).status_code == 200
 
-    headers = api.login("client.manual")
-    app_id = api.submit_persona("manual", headers)["id"]
+    headers = api.login("client.green")
+    app_id = api.submit_persona("green", headers)["id"]
     api.drain()
-    assert api.get(headers, app_id)["status"] == "APPROVED"
+    assert api.get(headers, app_id)["status"] == "INFO_REQUESTED"
     dossier = api.client.get(f"/bank/applications/{app_id}", headers=api.login("underwriter")).json()
     assert dossier["decisions"][-1]["policy_version"] == "v2"
 
@@ -598,13 +602,14 @@ def test_policy_change_applies_without_release(api: Api) -> None:
 def test_policy_key_rate_moves_prices(api: Api) -> None:
     headers = api.login("client.green")
     before = {p["code"]: p["base_rate_pct"] for p in api.client.get("/products", headers=headers).json()}
+    key_rate = POLICY_V1["key_rate_pct"] + 2.5
     api.client.put(
         "/admin/policy",
-        json={"params": {"key_rate_pct": 21.0}, "comment": "ЦБ поднял ставку"},
+        json={"params": {"key_rate_pct": key_rate}, "comment": "ЦБ поднял ставку"},
         headers=api.login("admin"),
-    )  # noqa: E501
+    )
     after = {p["code"]: p["base_rate_pct"] for p in api.client.get("/products", headers=headers).json()}
-    assert all(round(after[c] - before[c], 2) == 4.5 for c in before)
+    assert all(round(after[c] - before[c], 2) == 2.5 for c in before)
 
 
 def test_accountant_fills_owner_submits_and_signs(api: Api) -> None:

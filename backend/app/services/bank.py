@@ -10,7 +10,7 @@ from app import state_machine as sm
 from app.errors import ApiError, field_error, not_found, validation
 from app.models import Application, InfoRequest, Product, UserRole
 from app.models import ApplicationStatus as S
-from app.pipeline.risk import DecisionOut, InfoRequestDraft, OfferDraft, rate_for
+from app.pipeline.risk import RETRY_DAYS_AFTER_REJECT, DecisionOut, InfoRequestDraft, OfferDraft, offer_rate
 from app.schemas import BankInfoRequestCreate, ManualDecisionRequest
 from app.security import CurrentUser
 from app.services.applications import _check_version, _flush
@@ -109,7 +109,8 @@ def _offer_drafts(session: Session, app: Application, body: ManualDecisionReques
         raise validation([field_error("offers", "REQUIRED" if not body.offers else "INVALID_FORMAT")])
     score = latest_score(session, app.id)
     _, params = policy.active(session)
-    grade = score.grade if score and score.grade in params["risk_premium_pp"] else "D"
+    grade = score.grade if score else "D"
+    collateral = (app.collateral or {}).get("value_rub") or 0
     drafts, errors = [], []
     for i, o in enumerate(body.offers):
         product = session.scalars(select(Product).where(Product.code == o.product_code)).first()
@@ -130,18 +131,10 @@ def _offer_drafts(session: Session, app: Application, body: ManualDecisionReques
                     f"offers.{i}.term_months", code, min=product.min_term_months, max=product.max_term_months
                 )
             )
-        # Ставку андеррайтер не вводит: она по политике, как у автоматического решения.
-        rate = rate_for(
-            {"risk_params": product.risk_params},
-            grade,
-            params,
-            collateral=bool(app.collateral),
-            umbrella=o.umbrella_guarantee,
-        )
+        # Ставку андеррайтер не вводит: она по политике Risk & AI, как у автоматического решения.
+        rate = offer_rate(o.product_code, grade, params, collateral_covers=collateral >= o.amount_rub)
         drafts.append(
-            OfferDraft(
-                o.kind, o.product_code, o.amount_rub, o.term_months, round(rate, 2), o.umbrella_guarantee
-            )
+            OfferDraft(o.kind, o.product_code, o.amount_rub, o.term_months, rate, o.umbrella_guarantee)
         )
     if errors:
         raise validation(errors)
@@ -158,11 +151,11 @@ def decide(session: Session, user: CurrentUser, app: Application, body: ManualDe
         reason_codes=body.reason_codes,
         offers=_offer_drafts(session, app, body),
         info_request=InfoRequestDraft(
-            body.info_request.what, body.info_request.kind, body.info_request.comment
+            body.info_request.what, body.info_request.kind, comment=body.info_request.comment
         )
         if body.info_request
         else None,
-        retry_days=90 if body.outcome == "REJECTED" else None,
+        retry_days=RETRY_DAYS_AFTER_REJECT if body.outcome == "REJECTED" else None,
         policy_version=policy.active(session)[0],
     )
     apply_decision(
@@ -181,7 +174,11 @@ def request_info(
     _check_version(app, body.version)
     _take(session, user, app)
     ir = create_info_request(
-        session, app, InfoRequestDraft(body.what, body.kind, body.comment), user.actor, body.due_in_days
+        session,
+        app,
+        InfoRequestDraft(body.what, body.kind, comment=body.comment),
+        user.actor,
+        body.due_in_days,
     )
     sm.transition(
         session,
