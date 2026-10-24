@@ -46,6 +46,16 @@ ssh deploy@203.0.113.10 'cd ~/smart-credit-cabinet && make chaos-bki-down'   # c
 ssh deploy@203.0.113.10 'cd ~/smart-credit-cabinet && sudo docker compose -f docker-compose.yml -f deploy/docker-compose.stand.yml logs -f --tail=100'
 ```
 
+## Мониторинг на стенде
+
+```bash
+make deploy HOST=…   # затем на ВМ один раз:
+ssh deploy@203.0.113.10 'cd ~/smart-credit-cabinet && sudo docker compose -f docker-compose.yml -f deploy/docker-compose.stand.yml --profile observability up -d --wait'
+ssh -L 3001:127.0.0.1:3001 deploy@203.0.113.10   # Grafana — http://localhost:3001 на ноутбуке
+```
+
+Grafana и Prometheus на стенде слушают только localhost ВМ, наружу не открыты.
+
 ## Снять стенд
 
 Стенд работает до 31.10.2026. В консоли Yandex Cloud: Compute Cloud → удалить ВМ (диск удаляется вместе с ней),

@@ -13,6 +13,7 @@ import uuid
 from datetime import timedelta
 from pathlib import Path
 
+from prometheus_client import start_http_server
 from sqlalchemy import select
 
 from app.config import settings
@@ -104,7 +105,12 @@ def run_once(session_factory: SessionFactory = SessionLocal, sources: Sources | 
 
 def run() -> None:
     logging.basicConfig(level=settings.log_level)
-    log.info("worker started, poll interval %.1fs", settings.worker_poll_interval)
+    start_http_server(settings.metrics_port)
+    log.info(
+        "worker started, poll interval %.1fs, metrics :%d",
+        settings.worker_poll_interval,
+        settings.metrics_port,
+    )
     while True:
         HEARTBEAT_FILE.touch()
         try:

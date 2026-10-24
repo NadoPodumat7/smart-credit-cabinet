@@ -6,7 +6,7 @@ COMPOSE_PROJECT ?= smart-credit-cabinet
 BRUNO_CLI := @usebruno/cli@4.2.1
 NODE_IMAGE := node:22.20.0-alpine3.22
 
-.PHONY: help env up down logs ps seed test e2e deploy lint lock demo-reset chaos chaos-bki-down chaos-egrul-slow chaos-off
+.PHONY: help env up up-obs down logs ps seed test e2e deploy lint lock demo-reset chaos chaos-bki-down chaos-egrul-slow chaos-off
 
 help: ## Список команд
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -16,6 +16,9 @@ env: ## Создать .env из .env.example, если его нет
 
 up: env ## Собрать и поднять все сервисы
 	$(COMPOSE) up -d --build --wait
+
+up-obs: env ## Поднять всё вместе с Prometheus и Grafana (http://localhost:3001)
+	$(COMPOSE) --profile observability up -d --build --wait
 
 down: ## Остановить сервисы
 	$(COMPOSE) down

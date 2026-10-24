@@ -26,7 +26,8 @@ docker compose up -d --build --wait
 | Swagger кредитного API | http://localhost:8000/docs |
 | Swagger моков внешних систем | http://localhost:8090/docs |
 | PostgreSQL | localhost:5433, учётка из `.env` |
-| Grafana (профиль `observability`) | TODO (Platform) |
+| Grafana, дашборд «Кредитный конвейер» (`make up-obs`) | http://localhost:3001 — без входа на просмотр |
+| Prometheus (`make up-obs`) | http://localhost:9090 |
 
 Остальные команды — `make help`.
 
@@ -70,6 +71,8 @@ TODO (Platform): требования профиля `ai`.
 | 13–15 | TS-06 Хаос | `make chaos-bki-down` → подать заявку `client.green` → `make chaos-off` | «Ждём ответ внешнего источника», затем одобрение без действий клиента (повтор через 30 с) |
 
 Тот же маршрут без интерфейса — коллекция Bruno [`docs/collection/`](docs/collection/): папки 01–06 и негативные проверки 07, запускаются целиком одной кнопкой.
+
+Мониторинг: `make up-obs` поднимает всё вместе с Prometheus и Grafana. Дашборд «Кредитный конвейер» на http://localhost:3001 показывает заявки по статусам, решения, обращения к источникам и состояние circuit breaker'а каждого источника, время шагов конвейера и число воркеров. Демо хаоса удобно смотреть на нём: после `make chaos-bki-down` breaker БКИ становится `OPEN`, растёт «Ждут источник», после `make chaos-off` всё возвращается само.
 
 Хаос-режим моков: `make chaos` — текущие сбои, `make chaos-bki-down`, `make chaos-egrul-slow` (ЕГРЮЛ дольше таймаута), `make chaos-off`. Любой источник роняется или замедляется через `POST /admin/chaos` (Swagger моков, раздел «Хаос-режим»), доля ошибок при старте — `MOCK_ERROR_RATE`.
 

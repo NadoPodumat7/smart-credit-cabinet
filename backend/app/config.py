@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     mocks_url: str = "http://localhost:8090"
     log_level: str = "INFO"
     worker_poll_interval: float = 1.0
+    # Порт, на котором worker отдаёт метрики Prometheus (у api — GET /metrics).
+    metrics_port: int = 9100
 
     # Вход: JWT внутри API (решение вместо Keycloak — docs/decisions.md).
     jwt_secret: str = "dev-only-secret-change-me-in-env-32b+"  # noqa: S105 — только для локального запуска

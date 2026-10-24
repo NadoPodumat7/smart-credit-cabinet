@@ -15,7 +15,7 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import policy
+from app import metrics, policy
 from app import state_machine as sm
 from app.config import settings
 from app.context import set_correlation_id
@@ -329,11 +329,13 @@ def run_pipeline(
             status = S(app.status)
             if status in STEPS:
                 set_correlation_id(_last_correlation_id(session, app_id))
-                STEPS[status](session, app, sources)
-                session.commit()
+                with metrics.PIPELINE_STEP_SECONDS.labels(status).time():
+                    STEPS[status](session, app, sources)
+                    session.commit()
                 continue
         if status in EXTERNAL_STEPS:
-            EXTERNAL_STEPS[status](session_factory, app_id, sources)
+            with metrics.PIPELINE_STEP_SECONDS.labels(status).time():
+                EXTERNAL_STEPS[status](session_factory, app_id, sources)
             with session_factory() as session:
                 if session.get(Application, app_id).status == status:
                     return  # шаг не продвинул заявку (ждём таймер или другой воркер)

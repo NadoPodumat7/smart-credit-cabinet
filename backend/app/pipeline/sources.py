@@ -16,6 +16,7 @@ from typing import Any, Protocol
 
 import httpx
 
+from app import metrics
 from app.config import settings
 from app.pipeline.resilience import CLOSED, CircuitBreaker, TTLCache
 
@@ -91,12 +92,14 @@ class HttpSources:
     ) -> tuple[dict[str, Any], int]:
         """Запрос через breaker источника. Возвращает (json, число попыток)."""
         if not self.breaker.allow(source):
+            self._observe(source, "short_circuit")
             raise SourceError(
                 f"Circuit breaker открыт: {source} не отвечал, повтор через "
                 f"{settings.source_breaker_cooldown_seconds:g} с",
                 attempts=0,
                 outage=True,
             )
+        started = time.monotonic()
         try:
             result = await self._request_with_retries(method, path, **kwargs)
         except SourceError as exc:
@@ -104,9 +107,18 @@ class HttpSources:
                 self.breaker.failure(source)
             else:
                 self.breaker.success(source)  # 4xx — источник жив, это ответ по существу
+            outcome = "error" if exc.outage else "not_found" if exc.not_found else "rejected"
+            self._observe(source, outcome, started)
             raise
         self.breaker.success(source)
+        self._observe(source, "ok", started)
         return result
+
+    def _observe(self, source: str, outcome: str, started: float | None = None) -> None:
+        metrics.SOURCE_REQUESTS.labels(source, outcome).inc()
+        if started is not None:
+            metrics.SOURCE_SECONDS.labels(source).observe(time.monotonic() - started)
+        metrics.BREAKER_STATE.labels(source).set(metrics.BREAKER_LEVEL[self.breaker.state(source)])
 
     async def _request_with_retries(
         self, method: str, path: str, **kwargs: Any
@@ -150,6 +162,7 @@ class HttpSources:
         method, path, kwargs = routes[source]
         cached = self.cache.get((source, inn)) if source in CACHEABLE else None
         if cached is not None:  # из кэша: 0 попыток, 0 мс
+            self._observe(source, "cache")
             return CheckResult(source, "OK", 0, 0, data=cached, circuit_breaker=self.breaker.state(source))
         started = time.monotonic()
         try:

@@ -130,7 +130,24 @@ sequenceDiagram
 
 Проверить вживую — хаос-режим моков: `make chaos-bki-down`, подать заявку, `make chaos-off` (сценарий TS-06).
 
-## 5. Развёртывание
+## 5. Наблюдаемость
+
+Профиль `observability` (`make up-obs`): Prometheus опрашивает api и все реплики worker каждые 5 с,
+Grafana загружает дашборд «Кредитный конвейер» из [`deploy/observability/`](../deploy/observability/) при старте.
+
+| Метрика | Откуда | Что показывает |
+|---|---|---|
+| `credit_applications{status}`, `credit_decisions{outcome,decided_by}` | api, запрос к БД при опросе | Заявки по статусам, решения автоматические и ручные — одинаково при любом числе воркеров |
+| `credit_outbox_pending`, `credit_outbox_oldest_pending_seconds` | api, БД | Очередь конвейера: растёт возраст — воркеры не успевают |
+| `credit_source_requests_total{source,outcome}` | worker | Исходы обращений: ok, cache, error, short_circuit (breaker отсёк запрос), not_found, rejected |
+| `credit_source_circuit_breaker_state{source}` | worker | 0 CLOSED, 1 HALF_OPEN, 2 OPEN |
+| `credit_source_request_seconds`, `credit_pipeline_step_seconds` | worker | Время источников с ретраями и шагов конвейера |
+| `credit_http_requests_total`, `credit_http_request_seconds` | api | Запросы и время ответа по шаблону роута, без id заявок |
+
+Воркеры Prometheus находит через DNS Docker, поэтому `--scale worker=2` появляется на дашборде само.
+`/metrics` api наружу не отдаётся: nginx отвечает 404 на `/api/metrics`.
+
+## 6. Развёртывание
 
 | | Локально | Публичный стенд |
 |---|---|---|

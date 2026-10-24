@@ -693,3 +693,17 @@ def test_worker_marks_events_processed(api: Api) -> None:
     with api.factory() as s:
         events = s.scalars(select(OutboxEvent)).all()
     assert events and all(e.processed_at is not None for e in events)
+
+
+def test_metrics_business_slice_and_route_templates(api: Api) -> None:
+    headers = api.login("client.green")
+    app_id = api.submit_persona("green", headers)["id"]
+    api.drain()
+    api.get(headers, app_id)
+
+    body = api.client.get("/metrics").text
+    assert 'credit_applications{status="APPROVED"} 1.0' in body
+    assert 'credit_decisions{decided_by="AUTO",outcome="APPROVED"} 1.0' in body
+    assert "credit_outbox_pending 0.0" in body
+    assert 'route="/applications/{app_id}"' in body  # шаблон роута, а не id заявки
+    assert app_id not in body
