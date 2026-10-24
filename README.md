@@ -75,7 +75,7 @@ TODO (Platform): требования профиля `ai`.
 
 ## Архитектура
 
-TODO (Platform): C4-диаграмма (контекст и контейнеры) — [`docs/architecture.md`](docs/architecture.md).
+C4-диаграммы контекста и контейнеров, путь заявки через контейнеры, отказоустойчивость и развёртывание — [`docs/architecture.md`](docs/architecture.md). Коротко: модульный монолит — api и worker из одного образа, конвейер через outbox в PostgreSQL (`SKIP LOCKED`, `--scale worker=2` без изменений кода), внешние источники с ретраями, circuit breaker и кэшем.
 
 Бэкенд: диаграмма состояний заявки и маппинг статусов — [`docs/state-machine.md`](docs/state-machine.md), ER-модель — [`docs/data-model.md`](docs/data-model.md) (обе генерируются из кода, тесты следят за актуальностью), решения и их обоснование — [`docs/backend-decisions.md`](docs/backend-decisions.md), устройство и разработка — [`docs/backend.md`](docs/backend.md).
 
@@ -112,7 +112,31 @@ TODO (Risk & AI): скоринг, движок решения, валидаци�
 
 ## Переменные окружения
 
-TODO (Platform): таблица из `.env.example` — имя, назначение, значение по умолчанию.
+Все переменные — в [`.env.example`](.env.example); для локального запуска его достаточно скопировать в `.env` без правок. Настройки приложения (`SOURCE_*`, `JWT_*`, сроки), которых нет в `.env`, берут значение по умолчанию из кода; переменные PostgreSQL обязательны.
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | `credit` | База PostgreSQL; на стенде пароль генерируется |
+| `POSTGRES_PORT` | `5433` | Порт БД на хосте (5433 — чтобы не конфликтовать с локальным Postgres) |
+| `FRONTEND_PORT` | `3000` | Кабинеты клиента и сотрудника |
+| `API_PORT` | `8000` | Кредитное API и Swagger |
+| `MOCKS_PORT` | `8090` | Моки внешних источников и их Swagger |
+| `JWT_SECRET` | демо-строка | Подпись токенов входа; на стенде — случайная, генерируется `deploy.sh` |
+| `JWT_TTL_SECONDS` | `28800` | Срок жизни токена, 8 часов |
+| `DEMO_PASSWORD` | `demo` | Пароль всех демо-учёток |
+| `LOG_LEVEL` | `INFO` | Уровень логов api и worker |
+| `WORKER_POLL_INTERVAL` | `1.0` | Как часто воркер опрашивает outbox, с |
+| `SOURCE_TIMEOUT_SECONDS` | `5` | Таймаут запроса к источнику, с |
+| `SOURCE_ATTEMPTS` | `3` | Попыток на запрос (5xx и таймауты повторяются с backoff) |
+| `SOURCE_BREAKER_FAILURES` | `3` | Сбоев подряд до открытия circuit breaker'а |
+| `SOURCE_BREAKER_COOLDOWN_SECONDS` | `20` | Пауза открытого breaker'а, с; короче `ENRICHMENT_RETRY_SECONDS` |
+| `SOURCE_CACHE_TTL_SECONDS` | `300` | Кэш справочных ответов по ИНН (кроме БКИ), с; `0` — выключен |
+| `ENRICHMENT_RETRY_SECONDS` | `30` | Повтор обогащения, если источник недоступен, с |
+| `MOCK_LATENCY_MS_MIN`, `MOCK_LATENCY_MS_MAX` | `200`, `1500` | Искусственная задержка ответов моков, мс |
+| `MOCK_ERROR_RATE` | `0` | Хаос-режим при старте: доля ответов 503 у всех источников |
+| `SITE_ADDRESS` | — | Только для стенда: адрес для HTTPS, `deploy.sh` ставит `<IP>.sslip.io` |
+
+Сроки (оферта 5 дней, подписание 3 дня, дозапрос 3 дня, черновик 30 дней, ожидание источника 30 минут) и `SSE_MAX_SECONDS` тоже переопределяются переменными с именами полей из [`backend/app/config.py`](backend/app/config.py) — `OFFER_TTL_DAYS`, `SIGNING_TTL_DAYS` и т. д.; `DATABASE_URL` и `MOCKS_URL` задаёт `docker-compose.yml`.
 
 ## API
 
