@@ -1,0 +1,223 @@
+{
+ "metrics": {
+  "scorecard-v1": {
+   "gini_test": 0.703,
+   "ks_test": 0.556,
+   "gini_train": 0.705,
+   "gini_next_period": 0.704
+  },
+  "scorecard-v2": {
+   "gini_test": 0.714,
+   "ks_test": 0.573,
+   "gini_train": 0.736,
+   "gini_next_period": 0.716
+  }
+ },
+ "calibration": {
+  "scorecard-v1": [
+   {
+    "grade": "A",
+    "count": 2201,
+    "share": 0.367,
+    "pd_model": 0.01,
+    "default_rate": 0.0086
+   },
+   {
+    "grade": "B",
+    "count": 2445,
+    "share": 0.407,
+    "pd_model": 0.025,
+    "default_rate": 0.0339
+   },
+   {
+    "grade": "C",
+    "count": 1042,
+    "share": 0.174,
+    "pd_model": 0.06,
+    "default_rate": 0.1334
+   },
+   {
+    "grade": "D",
+    "count": 286,
+    "share": 0.048,
+    "pd_model": 0.12,
+    "default_rate": 0.3916
+   },
+   {
+    "grade": "E",
+    "count": 26,
+    "share": 0.004,
+    "pd_model": 0.25,
+    "default_rate": 0.7308
+   }
+  ],
+  "scorecard-v2": [
+   {
+    "grade": "A",
+    "count": 2434,
+    "share": 0.406,
+    "pd_model": 0.0079,
+    "default_rate": 0.0074
+   },
+   {
+    "grade": "B",
+    "count": 1662,
+    "share": 0.277,
+    "pd_model": 0.025,
+    "default_rate": 0.0283
+   },
+   {
+    "grade": "C",
+    "count": 972,
+    "share": 0.162,
+    "pd_model": 0.063,
+    "default_rate": 0.0648
+   },
+   {
+    "grade": "D",
+    "count": 574,
+    "share": 0.096,
+    "pd_model": 0.1598,
+    "default_rate": 0.1777
+   },
+   {
+    "grade": "E",
+    "count": 358,
+    "share": 0.06,
+    "pd_model": 0.4425,
+    "default_rate": 0.3966
+   }
+  ]
+ },
+ "psi": {
+  "scorecard-v1": {
+   "test_vs_train": 0.0013,
+   "next_period_vs_train": 0.0055
+  },
+  "scorecard-v2": {
+   "test_vs_train": 0.0014,
+   "next_period_vs_train": 0.0138
+  }
+ },
+ "iv": {
+  "business_age_months": 0.532,
+  "avg_monthly_turnover_rub": 0.404,
+  "debt_load": 0.185,
+  "credit_history": 1.324,
+  "tax_debt_rub": 0.32,
+  "lawsuits_to_revenue": 0.202,
+  "fssp_proceedings": 0.258,
+  "industry_risk": 0.015,
+  "bki_inquiries_30d": 0.462,
+  "turnover_mismatch": 0.099
+ },
+ "default_rate": {
+  "train": 0.0619,
+  "test": 0.062,
+  "next_period": 0.075
+ },
+ "lr": {
+  "intercept": -2.7202,
+  "betas": {
+   "business_age_months": -0.6704,
+   "avg_monthly_turnover_rub": -0.5349,
+   "debt_load": -0.6257,
+   "credit_history": -0.6975,
+   "tax_debt_rub": -0.6602,
+   "lawsuits_to_revenue": -0.5967,
+   "fssp_proceedings": -0.7003,
+   "industry_risk": -1.0138,
+   "bki_inquiries_30d": -0.4194,
+   "turnover_mismatch": -0.4852
+  }
+ },
+ "monotonic": {
+  "business_age_months": true,
+  "avg_monthly_turnover_rub": true,
+  "debt_load": true,
+  "credit_history": "categorical",
+  "tax_debt_rub": true,
+  "lawsuits_to_revenue": true,
+  "fssp_proceedings": true,
+  "industry_risk": "categorical",
+  "bki_inquiries_30d": true,
+  "turnover_mismatch": true
+ },
+ "personas": [
+  {
+   "id": "green",
+   "scorecard-v1": {
+    "score": 485,
+    "grade": "A",
+    "pd": 0.01,
+    "outcome": "APPROVED"
+   },
+   "scorecard-v2": {
+    "score": 648,
+    "grade": "A",
+    "pd": 0.0038,
+    "outcome": "APPROVED"
+   }
+  },
+  {
+   "id": "yellow",
+   "scorecard-v1": {
+    "score": 290,
+    "grade": "C",
+    "pd": 0.06,
+    "outcome": "COUNTER_OFFER"
+   },
+   "scorecard-v2": {
+    "score": 539,
+    "grade": "D",
+    "pd": 0.1421,
+    "outcome": "MANUAL_REVIEW"
+   }
+  },
+  {
+   "id": "info_request",
+   "scorecard-v1": {
+    "score": 380,
+    "grade": "B",
+    "pd": 0.025,
+    "outcome": "INFO_REQUESTED"
+   },
+   "scorecard-v2": {
+    "score": 592,
+    "grade": "B",
+    "pd": 0.0257,
+    "outcome": "INFO_REQUESTED"
+   }
+  },
+  {
+   "id": "manual",
+   "scorecard-v1": {
+    "score": 485,
+    "grade": "A",
+    "pd": 0.01,
+    "outcome": "MANUAL_REVIEW"
+   },
+   "scorecard-v2": {
+    "score": 672,
+    "grade": "A",
+    "pd": 0.0016,
+    "outcome": "MANUAL_REVIEW"
+   }
+  },
+  {
+   "id": "red",
+   "scorecard-v1": {
+    "score": 0,
+    "grade": "E",
+    "pd": 0.25,
+    "outcome": "REJECTED"
+   },
+   "scorecard-v2": {
+    "score": 0,
+    "grade": "E",
+    "pd": 0.25,
+    "outcome": "REJECTED"
+   }
+  }
+ ]
+}

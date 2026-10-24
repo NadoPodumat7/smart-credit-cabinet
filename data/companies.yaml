@@ -1,0 +1,592 @@
+# Синтетические демо-компании для моков. Сгенерировано: python -m risk.synth companies
+# Не править руками — перезапишется. Все компании и люди вымышленные, ИНН и ОГРН
+# случайные с верными контрольными суммами. Ожидаемый исход посчитан по scorecard v1.
+
+version: 1
+companies:
+- id: synth-01
+  inn: '7793906717'
+  egrul: {type: LLC, name: ООО «Альтаир», ogrn: '1237729857793', kpp: '779301001', registration_date: '2023-09-26',
+    status: ACTIVE, okved: '68.10', okved_risk: HIGH, director: Иванов Алексей Викторович, address: 'г. Москва,
+      ул. Синтетическая, д. 1'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: CLEAN, current_monthly_payments: 0, overdue_days_max: 0, requests_30d: 0}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 1308000, months_analyzed: 12}
+  application: {product: CREDIT_LINE, amount: 2900000, term_months: 18, declared_monthly_revenue: 1480000}
+  expected:
+    score: 450
+    rating: A
+    decision: APPROVED
+    reason_codes: []
+- id: synth-02
+  inn: '778641571483'
+  egrul: {type: IE, name: ИП Иванов Дмитрий Иванович, ogrnip: '322776626421904', registration_date: '2022-08-26',
+    status: LIQUIDATED, okved: '71.12', okved_risk: LOW, director: Иванов Дмитрий Иванович, address: 'г. Москва,
+      ул. Синтетическая, д. 2'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: CLEAN, current_monthly_payments: 0, overdue_days_max: 0, requests_30d: 2}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 2223000, months_analyzed: 12}
+  application: {product: EXPRESS, amount: 1100000, term_months: 12, declared_monthly_revenue: 2220000}
+  expected:
+    score: 0
+    rating: E
+    decision: REJECTED
+    reason_codes: [COMPANY_INACTIVE]
+- id: synth-03
+  inn: '7712394478'
+  egrul: {type: LLC, name: ООО «Вектор», ogrn: '1217705414783', kpp: '771201001', registration_date: '2021-09-26',
+    status: ACTIVE, okved: '49.41', okved_risk: MEDIUM, director: Смирнов Роман Андреевич, address: 'г. Москва,
+      ул. Синтетическая, д. 3'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: NONE, current_monthly_payments: 0, overdue_days_max: 0, requests_30d: 4}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 1700000, months_analyzed: 12}
+  application:
+    product: DEVELOPMENT
+    amount: 2000000
+    term_months: 36
+    declared_monthly_revenue: 1880000
+    collateral: {type: REAL_ESTATE, value: 2119372}
+  expected:
+    score: 420
+    rating: A
+    decision: COUNTER_OFFER
+    reason_codes: [NO_CREDIT_HISTORY]
+- id: synth-04
+  inn: '772634313321'
+  egrul: {type: IE, name: ИП Морозов Алексей Викторович, ogrnip: '325773557841757', registration_date: '2025-04-26',
+    status: ACTIVE, okved: '56.10', okved_risk: MEDIUM, director: Морозов Алексей Викторович, address: 'г. Москва,
+      ул. Синтетическая, д. 4'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: CLEAN, current_monthly_payments: 143000, overdue_days_max: 0, requests_30d: 1}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 910000, months_analyzed: 12}
+  application: {product: EXPRESS, amount: 2700000, term_months: 24, declared_monthly_revenue: 950000}
+  expected:
+    score: 380
+    rating: B
+    decision: COUNTER_OFFER
+    reason_codes: [BUSINESS_AGE_SHORT]
+- id: synth-05
+  inn: '771458386295'
+  egrul: {type: IE, name: ИП Морозов Андрей Петрович, ogrnip: '325776786870830', registration_date: '2025-12-26',
+    status: ACTIVE, okved: '69.20', okved_risk: LOW, director: Морозов Андрей Петрович, address: 'г. Москва, ул.
+      Синтетическая, д. 5'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: OVERDUE_LT30, current_monthly_payments: 0, overdue_days_max: 27, requests_30d: 2}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 7456000, months_analyzed: 12}
+  application: {product: CREDIT_LINE, amount: 10600000, term_months: 6, declared_monthly_revenue: 12850000}
+  expected:
+    score: 345
+    rating: C
+    decision: MANUAL_REVIEW
+    reason_codes: [AMOUNT_OVER_AUTO_LIMIT]
+- id: synth-06
+  inn: '7782335194'
+  egrul: {type: LLC, name: ООО «Ермак», ogrn: '1257799297690', kpp: '778201001', registration_date: '2025-02-26',
+    status: ACTIVE, okved: '41.20', okved_risk: HIGH, director: Морозов Максим Олегович, address: 'г. Москва, ул.
+      Синтетическая, д. 6'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: OVERDUE_LT30, current_monthly_payments: 0, overdue_days_max: 20, requests_30d: 1}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 69467}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 514000, months_analyzed: 12}
+  application: {product: OVERDRAFT, amount: 400000, term_months: 12, declared_monthly_revenue: 540000}
+  expected:
+    score: 320
+    rating: C
+    decision: COUNTER_OFFER
+    reason_codes: [BKI_DELINQUENCY_LT30, INDUSTRY_RISK_HIGH, BUSINESS_AGE_SHORT]
+- id: synth-07
+  inn: '7791024251'
+  egrul: {type: LLC, name: ООО «Заря», ogrn: '1027741048400', kpp: '779101001', registration_date: '2002-07-26',
+    status: ACTIVE, okved: '25.62', okved_risk: MEDIUM, director: Соколов Роман Иванович, address: 'г. Москва, ул.
+      Синтетическая, д. 7'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: CLEAN, current_monthly_payments: 0, overdue_days_max: 0, requests_30d: 3}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 4439000, months_analyzed: 12}
+  application: {product: EXPRESS, amount: 6500000, term_months: 36, declared_monthly_revenue: 4550000}
+  expected:
+    score: 460
+    rating: A
+    decision: APPROVED
+    reason_codes: []
+- id: synth-08
+  inn: '772091710764'
+  egrul: {type: IE, name: ИП Иванов Павел Андреевич, ogrnip: '324772410656742', registration_date: '2024-06-26',
+    status: ACTIVE, okved: '85.41', okved_risk: LOW, director: Иванов Павел Андреевич, address: 'г. Москва, ул.
+      Синтетическая, д. 8'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: OVERDUE_LT30, current_monthly_payments: 398000, overdue_days_max: 2, requests_30d: 1}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 2034000, months_analyzed: 12}
+  application: {product: CREDIT_LINE, amount: 3800000, term_months: 18, declared_monthly_revenue: 2120000}
+  expected:
+    score: 360
+    rating: B
+    decision: APPROVED
+    reason_codes: []
+- id: synth-09
+  inn: '7740439610'
+  egrul: {type: LLC, name: ООО «Каскад», ogrn: '1217794983647', kpp: '774001001', registration_date: '2021-11-26',
+    status: ACTIVE, okved: '47.11', okved_risk: HIGH, director: Попов Павел Викторович, address: 'г. Москва, ул.
+      Синтетическая, д. 9'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: NONE, current_monthly_payments: 0, overdue_days_max: 0, requests_30d: 1}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 3816000, months_analyzed: 12}
+  application: {product: EXPRESS, amount: 9600000, term_months: 24, declared_monthly_revenue: 4000000}
+  expected:
+    score: 410
+    rating: B
+    decision: COUNTER_OFFER
+    reason_codes: [NO_CREDIT_HISTORY, INDUSTRY_RISK_HIGH]
+- id: synth-10
+  inn: '7728951597'
+  egrul: {type: LLC, name: ООО «Лотос», ogrn: '1257769171186', kpp: '772801001', registration_date: '2025-06-26',
+    status: ACTIVE, okved: '69.20', okved_risk: LOW, director: Новиков Илья Викторович, address: 'г. Москва, ул.
+      Синтетическая, д. 10'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: OVERDUE_30P, current_monthly_payments: 178000, overdue_days_max: 76, requests_30d: 1}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 1385000, months_analyzed: 12}
+  application: {product: OVERDRAFT, amount: 500000, term_months: 12, declared_monthly_revenue: 1530000}
+  expected:
+    score: 370
+    rating: B
+    decision: APPROVED
+    reason_codes: []
+- id: synth-11
+  inn: '773561508173'
+  egrul: {type: IE, name: ИП Лебедев Алексей Петрович, ogrnip: '324777785513101', registration_date: '2024-08-26',
+    status: ACTIVE, okved: '49.41', okved_risk: MEDIUM, director: Лебедев Алексей Петрович, address: 'г. Москва,
+      ул. Синтетическая, д. 11'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: CLEAN, current_monthly_payments: 0, overdue_days_max: 0, requests_30d: 1}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 1279000, months_analyzed: 12}
+  application: {product: OVERDRAFT, amount: 400000, term_months: 6, declared_monthly_revenue: 1290000}
+  expected:
+    score: 445
+    rating: A
+    decision: APPROVED
+    reason_codes: []
+- id: synth-12
+  inn: '7714249980'
+  egrul: {type: LLC, name: ООО «Нева», ogrn: '1217781997894', kpp: '771401001', registration_date: '2021-10-26',
+    status: ACTIVE, okved: '46.90', okved_risk: MEDIUM, director: Иванов Андрей Иванович, address: 'г. Москва, ул.
+      Синтетическая, д. 12'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: CLEAN, current_monthly_payments: 80000, overdue_days_max: 0, requests_30d: 1}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 624000, months_analyzed: 12}
+  application: {product: EXPRESS, amount: 1700000, term_months: 36, declared_monthly_revenue: 620000}
+  expected:
+    score: 425
+    rating: A
+    decision: APPROVED
+    reason_codes: []
+- id: synth-13
+  inn: '7724035547'
+  egrul: {type: LLC, name: ООО «Орион», ogrn: '1247739409246', kpp: '772401001', registration_date: '2024-02-26',
+    status: ACTIVE, okved: '49.41', okved_risk: MEDIUM, director: Лебедев Андрей Андреевич, address: 'г. Москва,
+      ул. Синтетическая, д. 13'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: CLEAN, current_monthly_payments: 0, overdue_days_max: 0, requests_30d: 0}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 2734000, months_analyzed: 12}
+  application: {product: EXPRESS, amount: 2000000, term_months: 12, declared_monthly_revenue: 2920000}
+  expected:
+    score: 445
+    rating: A
+    decision: APPROVED
+    reason_codes: []
+- id: synth-14
+  inn: '772508440048'
+  egrul: {type: IE, name: ИП Лебедев Павел Олегович, ogrnip: '326776809833392', registration_date: '2026-07-26',
+    status: ACTIVE, okved: '56.10', okved_risk: MEDIUM, director: Лебедев Павел Олегович, address: 'г. Москва, ул.
+      Синтетическая, д. 14'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 27428}
+  bki: {history: CLEAN, current_monthly_payments: 58000, overdue_days_max: 0, requests_30d: 1}
+  fssp: {proceedings: 2}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 255000, months_analyzed: 12}
+  application:
+    product: DEVELOPMENT
+    amount: 900000
+    term_months: 84
+    declared_monthly_revenue: 250000
+    collateral: {type: REAL_ESTATE, value: 1148470}
+  expected:
+    score: 245
+    rating: D
+    decision: REJECTED
+    reason_codes: [BUSINESS_AGE_SHORT, LOW_TURNOVER, TAX_DEBT]
+- id: synth-15
+  inn: '770122950035'
+  egrul: {type: IE, name: ИП Смирнов Максим Петрович, ogrnip: '322777621490167', registration_date: '2022-04-26',
+    status: ACTIVE, okved: '41.20', okved_risk: HIGH, director: Смирнов Максим Петрович, address: 'г. Москва, ул.
+      Синтетическая, д. 15'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: CLEAN, current_monthly_payments: 0, overdue_days_max: 0, requests_30d: 0}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 5696000, months_analyzed: 12}
+  application: {product: CREDIT_LINE, amount: 5900000, term_months: 18, declared_monthly_revenue: 5800000}
+  expected:
+    score: 450
+    rating: A
+    decision: APPROVED
+    reason_codes: []
+- id: synth-16
+  inn: '7789764643'
+  egrul: {type: LLC, name: ООО «Сапфир», ogrn: '1257784972356', kpp: '778901001', registration_date: '2025-06-26',
+    status: ACTIVE, okved: '62.01', okved_risk: LOW, director: Новиков Андрей Олегович, address: 'г. Москва, ул.
+      Синтетическая, д. 16'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: CLEAN, current_monthly_payments: 278000, overdue_days_max: 0, requests_30d: 1}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 1301000, months_analyzed: 12}
+  application: {product: OVERDRAFT, amount: 1000000, term_months: 3, declared_monthly_revenue: 1460000}
+  expected:
+    score: 400
+    rating: B
+    decision: COUNTER_OFFER
+    reason_codes: [HIGH_DEBT_LOAD, BUSINESS_AGE_SHORT]
+- id: synth-17
+  inn: '770789783534'
+  egrul: {type: IE, name: ИП Морозов Павел Петрович, ogrnip: '325778365183321', registration_date: '2025-03-26',
+    status: ACTIVE, okved: '10.71', okved_risk: MEDIUM, director: Морозов Павел Петрович, address: 'г. Москва, ул.
+      Синтетическая, д. 17'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: CLEAN, current_monthly_payments: 204000, overdue_days_max: 0, requests_30d: 0}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 1554000, months_analyzed: 12}
+  application: {product: EXPRESS, amount: 4400000, term_months: 24, declared_monthly_revenue: 1770000}
+  expected:
+    score: 425
+    rating: A
+    decision: APPROVED
+    reason_codes: []
+- id: synth-18
+  inn: '779890493950'
+  egrul: {type: IE, name: ИП Иванов Сергей Иванович, ogrnip: '317777036450131', registration_date: '2017-04-26',
+    status: ACTIVE, okved: '46.90', okved_risk: MEDIUM, director: Иванов Сергей Иванович, address: 'г. Москва, ул.
+      Синтетическая, д. 18'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: CLEAN, current_monthly_payments: 191000, overdue_days_max: 0, requests_30d: 1}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 2260000, months_analyzed: 12}
+  application: {product: OVERDRAFT, amount: 1400000, term_months: 6, declared_monthly_revenue: 2500000}
+  expected:
+    score: 470
+    rating: A
+    decision: APPROVED
+    reason_codes: []
+- id: synth-19
+  inn: '779148680206'
+  egrul: {type: IE, name: ИП Новиков Сергей Андреевич, ogrnip: '323772092168277', registration_date: '2023-12-26',
+    status: ACTIVE, okved: '71.12', okved_risk: LOW, director: Новиков Сергей Андреевич, address: 'г. Москва, ул.
+      Синтетическая, д. 19'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: NONE, current_monthly_payments: 0, overdue_days_max: 0, requests_30d: 3}
+  fssp: {proceedings: 3}
+  kad: {claims_sum: 2563345}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 2581000, months_analyzed: 12}
+  application: {product: CREDIT_LINE, amount: 5500000, term_months: 6, declared_monthly_revenue: 2850000}
+  expected:
+    score: 320
+    rating: C
+    decision: COUNTER_OFFER
+    reason_codes: [NO_CREDIT_HISTORY, FSSP_PROCEEDINGS, BUSINESS_AGE_SHORT]
+- id: synth-20
+  inn: '770055682500'
+  egrul: {type: IE, name: ИП Лебедев Дмитрий Иванович, ogrnip: '326777143137372', registration_date: '2026-01-26',
+    status: ACTIVE, okved: '69.20', okved_risk: LOW, director: Лебедев Дмитрий Иванович, address: 'г. Москва, ул.
+      Синтетическая, д. 20'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: CLEAN, current_monthly_payments: 0, overdue_days_max: 0, requests_30d: 2}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 10602000, months_analyzed: 12}
+  application: {product: CREDIT_LINE, amount: 9600000, term_months: 18, declared_monthly_revenue: 12080000}
+  expected:
+    score: 450
+    rating: A
+    decision: COUNTER_OFFER
+    reason_codes: [BUSINESS_AGE_SHORT]
+- id: synth-21
+  inn: '777583868836'
+  egrul: {type: IE, name: ИП Соколов Роман Иванович, ogrnip: '325776203095017', registration_date: '2025-08-26',
+    status: ACTIVE, okved: '49.41', okved_risk: MEDIUM, director: Соколов Роман Иванович, address: 'г. Москва, ул.
+      Синтетическая, д. 21'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: CLEAN, current_monthly_payments: 487000, overdue_days_max: 0, requests_30d: 0}
+  fssp: {proceedings: 1}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 3738000, months_analyzed: 12}
+  application: {product: OVERDRAFT, amount: 1900000, term_months: 12, declared_monthly_revenue: 3890000}
+  expected:
+    score: 415
+    rating: B
+    decision: APPROVED
+    reason_codes: []
+- id: synth-22
+  inn: '7730768969'
+  egrul: {type: LLC, name: ООО «Чайка», ogrn: '1237759603498', kpp: '773001001', registration_date: '2023-11-26',
+    status: ACTIVE, okved: '49.41', okved_risk: MEDIUM, director: Попов Павел Иванович, address: 'г. Москва, ул.
+      Синтетическая, д. 22'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 12852}
+  bki: {history: CLEAN, current_monthly_payments: 25000, overdue_days_max: 0, requests_30d: 2}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 197968}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 349000, months_analyzed: 12}
+  application: {product: CREDIT_LINE, amount: 800000, term_months: 12, declared_monthly_revenue: 380000}
+  expected:
+    score: 320
+    rating: C
+    decision: COUNTER_OFFER
+    reason_codes: [LOW_TURNOVER, TAX_DEBT, BUSINESS_AGE_SHORT]
+- id: synth-23
+  inn: '773286745440'
+  egrul: {type: IE, name: ИП Кузнецов Алексей Викторович, ogrnip: '320774535585314', registration_date: '2020-10-26',
+    status: ACTIVE, okved: '46.90', okved_risk: MEDIUM, director: Кузнецов Алексей Викторович, address: 'г. Москва,
+      ул. Синтетическая, д. 23'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: CLEAN, current_monthly_payments: 0, overdue_days_max: 0, requests_30d: 0}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 2897000, months_analyzed: 12}
+  application: {product: EXPRESS, amount: 8700000, term_months: 36, declared_monthly_revenue: 3060000}
+  expected:
+    score: 470
+    rating: A
+    decision: COUNTER_OFFER
+    reason_codes: []
+- id: synth-24
+  inn: '770049242195'
+  egrul: {type: IE, name: ИП Морозов Максим Иванович, ogrnip: '309773910904380', registration_date: '2009-11-26',
+    status: ACTIVE, okved: '71.12', okved_risk: LOW, director: Морозов Максим Иванович, address: 'г. Москва, ул.
+      Синтетическая, д. 24'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: CLEAN, current_monthly_payments: 0, overdue_days_max: 0, requests_30d: 0}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 692000, months_analyzed: 12}
+  application: {product: EXPRESS, amount: 900000, term_months: 18, declared_monthly_revenue: 720000}
+  expected:
+    score: 460
+    rating: A
+    decision: APPROVED
+    reason_codes: []
+- id: synth-25
+  inn: '7753950886'
+  egrul: {type: LLC, name: ООО «Юпитер», ogrn: '1227738929990', kpp: '775301001', registration_date: '2022-10-26',
+    status: ACTIVE, okved: '25.62', okved_risk: MEDIUM, director: Лебедев Дмитрий Петрович, address: 'г. Москва,
+      ул. Синтетическая, д. 25'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: CLEAN, current_monthly_payments: 47000, overdue_days_max: 0, requests_30d: 1}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 875000, months_analyzed: 12}
+  application: {product: OVERDRAFT, amount: 1000000, term_months: 3, declared_monthly_revenue: 1050000}
+  expected:
+    score: 385
+    rating: B
+    decision: COUNTER_OFFER
+    reason_codes: [HIGH_DEBT_LOAD]
+- id: synth-26
+  inn: '775732019179'
+  egrul: {type: IE, name: ИП Смирнов Сергей Андреевич, ogrnip: '323779489199975', registration_date: '2023-09-26',
+    status: ACTIVE, okved: '62.01', okved_risk: LOW, director: Смирнов Сергей Андреевич, address: 'г. Москва, ул.
+      Синтетическая, д. 26'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: OVERDUE_LT30, current_monthly_payments: 80000, overdue_days_max: 18, requests_30d: 3}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 328000, months_analyzed: 12}
+  application: {product: EXPRESS, amount: 300000, term_months: 36, declared_monthly_revenue: 330000}
+  expected:
+    score: 350
+    rating: B
+    decision: APPROVED
+    reason_codes: []
+- id: synth-27
+  inn: '774857433961'
+  egrul: {type: IE, name: ИП Соколов Андрей Олегович, ogrnip: '321775666072067', registration_date: '2021-10-26',
+    status: ACTIVE, okved: '62.01', okved_risk: LOW, director: Соколов Андрей Олегович, address: 'г. Москва, ул.
+      Синтетическая, д. 27'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: CLEAN, current_monthly_payments: 376000, overdue_days_max: 0, requests_30d: 1}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 6288000, months_analyzed: 12}
+  application: {product: EXPRESS, amount: 10000000, term_months: 18, declared_monthly_revenue: 7120000}
+  expected:
+    score: 485
+    rating: A
+    decision: APPROVED
+    reason_codes: []
+- id: synth-28
+  inn: '7764955607'
+  egrul: {type: LLC, name: ООО «Волга», ogrn: '1247781235932', kpp: '776401001', registration_date: '2024-11-26',
+    status: ACTIVE, okved: '69.20', okved_risk: LOW, director: Морозов Максим Олегович, address: 'г. Москва, ул.
+      Синтетическая, д. 28'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 167787}
+  bki: {history: OVERDUE_LT30, current_monthly_payments: 394000, overdue_days_max: 18, requests_30d: 2}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 1321000, months_analyzed: 12}
+  application: {product: EXPRESS, amount: 4500000, term_months: 12, declared_monthly_revenue: 1450000}
+  expected:
+    score: 280
+    rating: C
+    decision: COUNTER_OFFER
+    reason_codes: [HIGH_DEBT_LOAD, BKI_DELINQUENCY_LT30, TAX_DEBT]
+- id: synth-29
+  inn: '772562066409'
+  egrul: {type: IE, name: ИП Морозов Максим Андреевич, ogrnip: '326777680537070', registration_date: '2026-01-26',
+    status: ACTIVE, okved: '41.20', okved_risk: HIGH, director: Морозов Максим Андреевич, address: 'г. Москва, ул.
+      Синтетическая, д. 29'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 61166}
+  bki: {history: OVERDUE_30P, current_monthly_payments: 59000, overdue_days_max: 56, requests_30d: 3}
+  fssp: {proceedings: 2}
+  kad: {claims_sum: 322642}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 523000, months_analyzed: 12}
+  application: {product: CREDIT_LINE, amount: 900000, term_months: 18, declared_monthly_revenue: 630000}
+  expected:
+    score: 165
+    rating: E
+    decision: REJECTED
+    reason_codes: [BKI_DELINQUENCY_30P, BUSINESS_AGE_SHORT, TAX_DEBT]
+- id: synth-30
+  inn: '7739294738'
+  egrul: {type: LLC, name: ООО «Кедр», ogrn: '1267717009120', kpp: '773901001', registration_date: '2026-04-26',
+    status: ACTIVE, okved: '47.11', okved_risk: HIGH, director: Попов Сергей Андреевич, address: 'г. Москва, ул.
+      Синтетическая, д. 30'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: OVERDUE_LT30, current_monthly_payments: 89000, overdue_days_max: 17, requests_30d: 4}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 1276000, months_analyzed: 12}
+  application: {product: EXPRESS, amount: 4900000, term_months: 36, declared_monthly_revenue: 1380000}
+  expected:
+    score: 310
+    rating: C
+    decision: COUNTER_OFFER
+    reason_codes: [BKI_DELINQUENCY_LT30, BUSINESS_AGE_SHORT, INDUSTRY_RISK_HIGH]
+- id: synth-31
+  inn: '777805455078'
+  egrul: {type: IE, name: ИП Смирнов Роман Петрович, ogrnip: '322772461682472', registration_date: '2022-01-26',
+    status: ACTIVE, okved: '69.20', okved_risk: LOW, director: Смирнов Роман Петрович, address: 'г. Москва, ул.
+      Синтетическая, д. 31'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: OVERDUE_LT30, current_monthly_payments: 159000, overdue_days_max: 2, requests_30d: 0}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 672000, months_analyzed: 12}
+  application: {product: EXPRESS, amount: 400000, term_months: 36, declared_monthly_revenue: 730000}
+  expected:
+    score: 380
+    rating: B
+    decision: APPROVED
+    reason_codes: []
+- id: synth-32
+  inn: '7792834065'
+  egrul: {type: LLC, name: ООО «Пегас», ogrn: '1247721338754', kpp: '779201001', registration_date: '2024-11-26',
+    status: ACTIVE, okved: '69.20', okved_risk: LOW, director: Лебедев Максим Петрович, address: 'г. Москва, ул.
+      Синтетическая, д. 32'}
+  pb: {mass_address: false, mass_director: false, unreliable: false, tax_debt: 0}
+  bki: {history: NONE, current_monthly_payments: 0, overdue_days_max: 0, requests_30d: 3}
+  fssp: {proceedings: 0}
+  kad: {claims_sum: 0}
+  efrsb: {records: false}
+  sanctions: {hit: false}
+  turnover: {avg_monthly: 5069000, months_analyzed: 12}
+  application: {product: EXPRESS, amount: 9700000, term_months: 12, declared_monthly_revenue: 5190000}
+  expected:
+    score: 410
+    rating: B
+    decision: APPROVED
+    reason_codes: []

@@ -1,5 +1,5 @@
 # Один образ для api, worker и migrate. Контекст сборки — корень репозитория,
-# чтобы в образ попали risk/, shared/ и data/.
+# чтобы в образ попали risk/, policy/, shared/ и data/.
 FROM ghcr.io/astral-sh/uv:0.8.22 AS uv
 
 FROM python:3.12.11-slim-bookworm
@@ -20,6 +20,7 @@ RUN uv sync --frozen --no-dev
 
 COPY backend/ ./
 COPY risk/ /srv/risk/
+COPY policy/ /srv/policy/
 COPY shared/ /srv/shared/
 COPY data/ /srv/data/
 

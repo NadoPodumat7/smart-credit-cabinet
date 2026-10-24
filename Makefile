@@ -4,9 +4,11 @@ MOCKS_URL ?= http://localhost:8090
 # Имя проекта — name: в docker-compose.yml; e2e подключается к его сети
 COMPOSE_PROJECT ?= smart-credit-cabinet
 BRUNO_CLI := @usebruno/cli@4.2.1
+# Модель для профиля ai (make up-ai), веса открытые — THIRD_PARTY_NOTICES.md
+LLM_MODEL ?= qwen3:4b-instruct-2507-q4_K_M
 NODE_IMAGE := node:22.20.0-alpine3.22
 
-.PHONY: help env up up-obs down logs trace ps seed test e2e deploy lint lock demo-reset chaos chaos-bki-down chaos-egrul-slow chaos-off
+.PHONY: help env up up-obs up-ai down logs trace ps seed test e2e deploy lint lock demo-reset chaos chaos-bki-down chaos-egrul-slow chaos-off
 
 help: ## Список команд
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -19,6 +21,10 @@ up: env ## Собрать и поднять все сервисы
 
 up-obs: env ## Поднять всё вместе с Prometheus и Grafana (http://localhost:3001)
 	$(COMPOSE) --profile observability up -d --build --wait
+
+up-ai: env ## Поднять всё вместе с LLM-объяснением решения (Ollama, ещё ~6 ГБ RAM; первый запуск качает модель ~2,5 ГБ)
+	LLM_URL=http://ollama:11434 $(COMPOSE) --profile ai up -d --build --wait
+	$(COMPOSE) --profile ai exec ollama ollama pull $(LLM_MODEL)
 
 down: ## Остановить сервисы
 	$(COMPOSE) down

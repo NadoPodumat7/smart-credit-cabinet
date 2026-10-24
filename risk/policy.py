@@ -1,30 +1,26 @@
 """Кредитная политика: стоп-факторы, ставка, лимит. Владелец — Risk & AI.
 
 Скоринг даёт рейтинг, а политика по нему решает, сколько и под какой процент дать.
-Параметры пока здесь, в субботу переедут в policy/v1.yaml.
+Цифры лежат в policy/v1.yaml, здесь только правила, которые их применяют.
 """
 
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
+
+import yaml
 
 from risk import calc
 from risk.features import CreditHistory, Features
 
-POLICY_V1: dict[str, Any] = {
-    "version": "v1",
-    "key_rate_pct": 14.0,  # ключевая ЦБ, проверить после 23.10
-    "grade_premium_pp": {"A": 0.0, "B": 1.5, "C": 3.5, "D": 6.0},  # надбавка к ставке за рейтинг
-    "grade_limit_multiplier": {"A": 1.0, "B": 0.8, "C": 0.6, "D": 0.4, "E": 0.0},
-    "max_debt_load": 0.40,  # все платежи по кредитам не больше 40% оборота
-    "collateral_discount_pp": 1.0,  # скидка к ставке, если есть залог
-    "collateral_ltv": 0.8,  # даём не больше 80% стоимости залога
-    "turnover_mismatch_info_request": 0.5,  # выручка в анкете на 50% выше оборотов — просим выписку
-    "stop_overdue_days": 90,
-    "umbrella": {"share": 0.5, "excluded_okved_prefixes": ["47"], "grades": ["A", "B", "C"]},  # МСП
-    "amount_step_rub": 100_000,  # суммы в контрпредложениях округляем вниз до 100 тыс.
-    "max_client_reasons": 3,
-    "info_request_due_days": 3,
-}
+POLICY_PATH = Path(__file__).resolve().parents[1] / "policy" / "v1.yaml"
+
+
+def load_policy(path: Path = POLICY_PATH) -> dict[str, Any]:
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+POLICY_V1: dict[str, Any] = load_policy()
 
 
 def product_rate_pct(
