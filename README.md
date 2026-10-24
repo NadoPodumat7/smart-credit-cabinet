@@ -21,8 +21,8 @@ docker compose up -d --build --wait
 
 | Что | Адрес |
 |---|---|
-| Кабинет клиента | http://localhost:3000 — TODO (Frontend, Platform) |
-| Кабинет сотрудника | http://localhost:3000/bank — TODO (Frontend, Platform) |
+| Кабинет клиента | http://localhost:3000 |
+| Кабинет сотрудника | http://localhost:3000/bank/queue |
 | Swagger кредитного API | http://localhost:8000/docs |
 | Swagger моков внешних систем | http://localhost:8090/docs |
 | PostgreSQL | localhost:5433, учётка из `.env` |
@@ -34,7 +34,12 @@ docker compose up -d --build --wait
 
 ## Требования к окружению
 
-TODO (Platform): Docker ≥ 24, Docker Compose v2, свободная RAM, свободные порты 8000, 8090, 5433. Для профиля `ai` — RAM/GPU.
+- Docker 24+ и Docker Compose v2.20+ (Docker Desktop на macOS и Windows).
+- 2 ГБ свободной RAM (в работе сервисы занимают около 300 МБ, запас — на сборку), около 3 ГБ на диске под образы и кэш сборки; первая сборка — несколько минут.
+- Свободные порты: 3000 (кабинеты), 8000 (API), 8090 (моки), 5433 (PostgreSQL). Занят порт — поменяйте `*_PORT` в `.env`.
+- Node.js и Python для запуска не нужны: всё собирается внутри Docker.
+
+TODO (Platform): требования профиля `ai`.
 
 ## Учётные записи
 
@@ -82,7 +87,7 @@ TODO (Risk & AI): скоринг, движок решения, валидаци�
 
 | Сервис | Что делает | Технологии |
 |---|---|---|
-| frontend | Кабинеты клиента и сотрудника | React, TypeScript, Vite, Ant Design |
+| frontend | Кабинеты клиента и сотрудника; nginx раздаёт сборку и проксирует `/api` в api (SSE без буферизации) | React, TypeScript, Vite, Ant Design, nginx |
 | api | Кредитное API, state machine, RBAC, аудит | Python 3.12, FastAPI, SQLAlchemy 2, Alembic |
 | worker | Обогащение, скоринг, решение, таймеры (outbox) | Тот же образ, что api |
 | mocks | Смоделированные ЕГРЮЛ/ЕГРИП, «Прозрачный бизнес», БКИ, ФССП, КАД, ЕФРСБ, стоп-лист, обороты, АБС | FastAPI |

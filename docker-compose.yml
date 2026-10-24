@@ -95,5 +95,19 @@ services:
       <<: *healthcheck-defaults
       test: ["CMD", "python", "-m", "app.worker", "--healthcheck"]
 
+  # Кабинеты клиента и сотрудника: SPA в nginx, /api проксируется в api (frontend/nginx.conf).
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz"]
+
 volumes:
   pgdata:

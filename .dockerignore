@@ -1,0 +1,12 @@
+# Контекст сборки всех образов — корень репозитория; лишнее не отправляем в Docker.
+.git
+.github
+.idea
+.env
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
