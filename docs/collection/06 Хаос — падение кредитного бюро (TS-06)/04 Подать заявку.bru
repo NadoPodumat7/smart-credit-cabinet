@@ -1,0 +1,42 @@
+meta {
+  name: Подать заявку
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/applications/{{appId}}/submit
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{idemKey}}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "version": {{version}}
+  }
+}
+
+script:pre-request {
+  bru.setVar("idemKey", "bruno-" + Date.now() + "-" + Math.random().toString(16).slice(2));
+}
+
+script:post-response {
+  bru.setVar("version", res.body.version);
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("status", function () {
+    expect(res.body.status).to.equal("SUBMITTED");
+  });
+}

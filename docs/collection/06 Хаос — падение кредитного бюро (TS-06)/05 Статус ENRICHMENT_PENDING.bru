@@ -1,0 +1,32 @@
+meta {
+  name: Статус: ENRICHMENT_PENDING
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/applications/{{appId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+script:pre-request {
+  // конвейер повторяет запрос к БКИ трижды с backoff и откладывает заявку
+  await bru.sleep(10000);
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("status", function () {
+    expect(res.body.status).to.equal("ENRICHMENT_PENDING");
+  });
+  test("ждём именно БКИ", function () {
+    expect(res.body.status_context.source).to.equal("BKI");
+  });
+}
