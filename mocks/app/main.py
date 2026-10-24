@@ -5,20 +5,47 @@
 """
 
 import asyncio
+import logging
 import os
 import random
+import time
 import uuid
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from app import chaos, personas
+from app import chaos, logs, personas
 
 LATENCY_MIN_MS = int(os.getenv("MOCK_LATENCY_MS_MIN", "200"))
 LATENCY_MAX_MS = int(os.getenv("MOCK_LATENCY_MS_MAX", "1500"))
 
+logs.setup()
+access_log = logging.getLogger("mocks.access")
+
 app = FastAPI(title="External mocks", version="0.1.0")
+
+
+@app.middleware("http")
+async def log_request(request: Request, call_next) -> Response:
+    started = time.monotonic()
+    response = await call_next(request)
+    if request.url.path != "/health":  # healthcheck compose — каждые 5 с
+        path = logs.mask_ids(request.url.path)
+        access_log.info(
+            "%s %s %s",
+            request.method,
+            path,
+            response.status_code,
+            extra={
+                "correlation_id": request.headers.get("x-correlation-id"),
+                "method": request.method,
+                "path": path,
+                "status": response.status_code,
+                "duration_ms": round((time.monotonic() - started) * 1000),
+            },
+        )
+    return response
 
 
 async def _latency() -> None:

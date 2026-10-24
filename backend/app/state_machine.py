@@ -12,6 +12,7 @@ transition() в транзакции вызывающего кода:
 """
 
 import json
+import logging
 import sys
 import uuid
 from dataclasses import dataclass
@@ -26,6 +27,8 @@ from app import audit
 from app.context import get_correlation_id
 from app.models import ActorType, Application, OutboxEvent, StatusHistory, utcnow
 from app.models import ApplicationStatus as S
+
+log = logging.getLogger("state_machine")
 
 CLIENT, UNDERWRITER, SYSTEM = ActorType.CLIENT, ActorType.UNDERWRITER, ActorType.SYSTEM
 
@@ -209,6 +212,20 @@ def _record(
             payload=_event_payload(app, history),
             correlation_id=correlation_id,
         )
+    )
+    log.info(
+        "%s %s → %s",
+        app.number,
+        src or "∅",
+        app.status,
+        extra={
+            "application": app.number,
+            "from": src,
+            "to": app.status,
+            "reason": reason,
+            "actor": actor.type,
+            "correlation_id": correlation_id,
+        },
     )
     return history
 

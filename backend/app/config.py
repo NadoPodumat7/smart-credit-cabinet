@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://credit:credit@localhost:5432/credit"
     mocks_url: str = "http://localhost:8090"
     log_level: str = "INFO"
+    # json — строка лога = JSON с correlation_id (app/logs.py); text — для локальной разработки.
+    log_format: str = "json"
     worker_poll_interval: float = 1.0
     # Порт, на котором worker отдаёт метрики Prometheus (у api — GET /metrics).
     metrics_port: int = 9100

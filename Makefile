@@ -6,7 +6,7 @@ COMPOSE_PROJECT ?= smart-credit-cabinet
 BRUNO_CLI := @usebruno/cli@4.2.1
 NODE_IMAGE := node:22.20.0-alpine3.22
 
-.PHONY: help env up up-obs down logs ps seed test e2e deploy lint lock demo-reset chaos chaos-bki-down chaos-egrul-slow chaos-off
+.PHONY: help env up up-obs down logs trace ps seed test e2e deploy lint lock demo-reset chaos chaos-bki-down chaos-egrul-slow chaos-off
 
 help: ## Список команд
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -25,6 +25,10 @@ down: ## Остановить сервисы
 
 logs: ## Логи всех сервисов
 	$(COMPOSE) logs -f --tail=100
+
+trace: ## Всё по одному correlation-id из логов api, worker и mocks: make trace CID=<id из X-Correlation-Id или истории заявки>
+	@test -n "$(CID)" || (echo "Укажите CID=<correlation-id>" && exit 1)
+	@$(COMPOSE) logs --no-log-prefix --no-color api worker mocks | grep -F '"correlation_id": "$(CID)"' | sort
 
 ps: ## Состояние сервисов
 	$(COMPOSE) ps

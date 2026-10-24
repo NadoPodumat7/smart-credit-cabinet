@@ -30,6 +30,8 @@ services:
       MOCK_LATENCY_MS_MIN: ${MOCK_LATENCY_MS_MIN:-200}
       MOCK_LATENCY_MS_MAX: ${MOCK_LATENCY_MS_MAX:-1500}
       MOCK_ERROR_RATE: ${MOCK_ERROR_RATE:-0}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
     volumes:
       - ./data:/data:ro
     ports:

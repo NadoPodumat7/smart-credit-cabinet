@@ -59,3 +59,12 @@ def test_error_rate_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_unknown_source_and_bad_rate_are_422() -> None:
     assert client.post("/admin/chaos", json={"source": "NOPE"}).status_code == 422
     assert client.post("/admin/chaos", json={"source": "BKI", "error_rate": 2}).status_code == 422
+
+
+def test_access_log_has_correlation_id_and_masked_inn(caplog: pytest.LogCaptureFixture) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO)
+    client.get(f"/egrul/{INN}", headers={"X-Correlation-Id": "cid-7"})
+    record = next(r for r in caplog.records if r.name == "mocks.access")
+    assert record.correlation_id == "cid-7" and INN not in record.path and record.status == 200

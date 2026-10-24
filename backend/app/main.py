@@ -1,3 +1,4 @@
+import logging
 import re
 import time
 import uuid
@@ -9,13 +10,18 @@ import yaml
 from fastapi import Depends, FastAPI, Request, Response, status
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
-from app import db, errors, metrics
+from app import db, errors, logs, metrics
 from app.api import admin, applications, bank, catalog, events
 from app.context import set_correlation_id
 
 OPENAPI_PATH = Path(__file__).resolve().parents[1] / "openapi.yaml"
 CORRELATION_HEADER = "X-Correlation-Id"
 _CORRELATION_RE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+
+logs.setup("api")
+access_log = logging.getLogger("api.access")
+# Healthcheck'и compose и опрос Prometheus — каждые 5 с, в логе они только шум
+QUIET_ROUTES = frozenset({"/health", "/health/ready", "/metrics"})
 
 app = FastAPI(title="Credit API", version="0.1.0")
 errors.install(app)
@@ -36,14 +42,30 @@ async def correlation_id(request: Request, call_next) -> Response:
     started = time.monotonic()
     try:
         response = await call_next(request)
+        # Шаблон роута, а не путь: /applications/{app_id}, иначе метка на каждую заявку
+        route = getattr(request.scope.get("route"), "path", "unmatched")
+        if route not in QUIET_ROUTES:
+            seconds = time.monotonic() - started
+            metrics.HTTP_REQUESTS.labels(request.method, route, response.status_code).inc()
+            metrics.HTTP_SECONDS.labels(request.method, route).observe(seconds)
+            # Путь без query (в ?access_token= у SSE лежит токен), ИНН в пути замаскирован
+            path = logs.mask_ids(request.url.path)
+            access_log.info(
+                "%s %s %s",
+                request.method,
+                path,
+                response.status_code,
+                extra={
+                    "method": request.method,
+                    "route": route,
+                    "path": path,
+                    "status": response.status_code,
+                    "duration_ms": round(seconds * 1000),
+                },
+            )
     finally:
         set_correlation_id(None)
     response.headers[CORRELATION_HEADER] = value
-    # Шаблон роута, а не путь: /applications/{app_id}, иначе метка на каждую заявку
-    route = getattr(request.scope.get("route"), "path", "unmatched")
-    if route != "/metrics":
-        metrics.HTTP_REQUESTS.labels(request.method, route, response.status_code).inc()
-        metrics.HTTP_SECONDS.labels(request.method, route).observe(time.monotonic() - started)
     return response
 
 
