@@ -95,4 +95,4 @@
 | Backend Core | [`backend-decisions.md`](backend-decisions.md) | State machine в коде вместо BPM; переход — одна транзакция; outbox и воркер; обогащение; JWT вместо Keycloak; адаптер к `risk/`; идемпотентность; SSE без брокера; рукописный OpenAPI; версии политики в БД; роли внутри организации |
 | Frontend & UX | [`frontend-plan.md`](frontend-plan.md) | Экраны, роуты, приоритеты при отставании |
 | Risk & AI | `risk-model.md` — TODO (Risk & AI) | Факторы, рейтинги, политика, валидация модели |
-| Platform | `architecture.md` — TODO (Platform) | C4, отказоустойчивость, деплой, наблюдаемость |
+| Platform | [`architecture.md`](architecture.md), [`deploy/README.md`](../deploy/README.md) | C4, путь заявки через контейнеры, отказоустойчивость, деплой |

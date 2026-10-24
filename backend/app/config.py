@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     mocks_url: str = "http://localhost:8090"
     log_level: str = "INFO"
     worker_poll_interval: float = 1.0
+    # Порт, на котором worker отдаёт метрики Prometheus (у api — GET /metrics).
+    metrics_port: int = 9100
 
     # Вход: JWT внутри API (решение вместо Keycloak — docs/decisions.md).
     jwt_secret: str = "dev-only-secret-change-me-in-env-32b+"  # noqa: S105 — только для локального запуска
@@ -18,6 +20,12 @@ class Settings(BaseSettings):
     # Внешние источники (моки): таймаут на запрос и число попыток.
     source_timeout_seconds: float = 5.0
     source_attempts: int = 3
+    # Circuit breaker источника: столько сбоев подряд (каждый — после всех попыток) → пауза, секунды.
+    # Пауза короче enrichment_retry_seconds: следующий повтор заявки уже идёт пробным запросом.
+    source_breaker_failures: int = 3
+    source_breaker_cooldown_seconds: float = 20.0
+    # Кэш справочных ответов по ИНН (всё, кроме БКИ), секунды; 0 — выключен.
+    source_cache_ttl_seconds: float = 300.0
 
     # Сроки, дни/минуты.
     offer_ttl_days: int = 5

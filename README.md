@@ -21,20 +21,26 @@ docker compose up -d --build --wait
 
 | Что | Адрес |
 |---|---|
-| Кабинет клиента | http://localhost:3000 — TODO (Frontend, Platform) |
-| Кабинет сотрудника | http://localhost:3000/bank — TODO (Frontend, Platform) |
+| Кабинет клиента | http://localhost:3000 |
+| Кабинет сотрудника | http://localhost:3000/bank/queue |
 | Swagger кредитного API | http://localhost:8000/docs |
 | Swagger моков внешних систем | http://localhost:8090/docs |
 | PostgreSQL | localhost:5433, учётка из `.env` |
-| Grafana (профиль `observability`) | TODO (Platform) |
+| Grafana, дашборд «Кредитный конвейер» (`make up-obs`) | http://localhost:3001 — без входа на просмотр |
+| Prometheus (`make up-obs`) | http://localhost:9090 |
 
 Остальные команды — `make help`.
 
-Публичный стенд: TODO (Platform)
+Публичный стенд: TODO — адрес появится после выкатки (до 31.10.2026). Как устроен и как выкатить — [`deploy/README.md`](deploy/README.md).
 
 ## Требования к окружению
 
-TODO (Platform): Docker ≥ 24, Docker Compose v2, свободная RAM, свободные порты 8000, 8090, 5433. Для профиля `ai` — RAM/GPU.
+- Docker 24+ и Docker Compose v2.20+ (Docker Desktop на macOS и Windows).
+- 2 ГБ свободной RAM (в работе сервисы занимают около 300 МБ, запас — на сборку), около 3 ГБ на диске под образы и кэш сборки; первая сборка — несколько минут.
+- Свободные порты: 3000 (кабинеты), 8000 (API), 8090 (моки), 5433 (PostgreSQL). Занят порт — поменяйте `*_PORT` в `.env`.
+- Node.js и Python для запуска не нужны: всё собирается внутри Docker.
+
+TODO (Platform): требования профиля `ai`.
 
 ## Учётные записи
 
@@ -66,11 +72,13 @@ TODO (Platform): Docker ≥ 24, Docker Compose v2, свободная RAM, св�
 
 Тот же маршрут без интерфейса — коллекция Bruno [`docs/collection/`](docs/collection/): папки 01–06 и негативные проверки 07, запускаются целиком одной кнопкой.
 
+Мониторинг: `make up-obs` поднимает всё вместе с Prometheus и Grafana. Дашборд «Кредитный конвейер» на http://localhost:3001 показывает заявки по статусам, решения, обращения к источникам и состояние circuit breaker'а каждого источника, время шагов конвейера и число воркеров. Демо хаоса удобно смотреть на нём: после `make chaos-bki-down` breaker БКИ становится `OPEN`, растёт «Ждут источник», после `make chaos-off` всё возвращается само.
+
 Хаос-режим моков: `make chaos` — текущие сбои, `make chaos-bki-down`, `make chaos-egrul-slow` (ЕГРЮЛ дольше таймаута), `make chaos-off`. Любой источник роняется или замедляется через `POST /admin/chaos` (Swagger моков, раздел «Хаос-режим»), доля ошибок при старте — `MOCK_ERROR_RATE`.
 
 ## Архитектура
 
-TODO (Platform): C4-диаграмма (контекст и контейнеры) — [`docs/architecture.md`](docs/architecture.md).
+C4-диаграммы контекста и контейнеров, путь заявки через контейнеры, отказоустойчивость и развёртывание — [`docs/architecture.md`](docs/architecture.md). Коротко: модульный монолит — api и worker из одного образа, конвейер через outbox в PostgreSQL (`SKIP LOCKED`, `--scale worker=2` без изменений кода), внешние источники с ретраями, circuit breaker и кэшем.
 
 Бэкенд: диаграмма состояний заявки и маппинг статусов — [`docs/state-machine.md`](docs/state-machine.md), ER-модель — [`docs/data-model.md`](docs/data-model.md) (обе генерируются из кода, тесты следят за актуальностью), решения и их обоснование — [`docs/backend-decisions.md`](docs/backend-decisions.md), устройство и разработка — [`docs/backend.md`](docs/backend.md).
 
@@ -82,7 +90,7 @@ TODO (Risk & AI): скоринг, движок решения, валидаци�
 
 | Сервис | Что делает | Технологии |
 |---|---|---|
-| frontend | Кабинеты клиента и сотрудника | React, TypeScript, Vite, Ant Design |
+| frontend | Кабинеты клиента и сотрудника; nginx раздаёт сборку и проксирует `/api` в api (SSE без буферизации) | React, TypeScript, Vite, Ant Design, nginx |
 | api | Кредитное API, state machine, RBAC, аудит | Python 3.12, FastAPI, SQLAlchemy 2, Alembic |
 | worker | Обогащение, скоринг, решение, таймеры (outbox) | Тот же образ, что api |
 | mocks | Смоделированные ЕГРЮЛ/ЕГРИП, «Прозрачный бизнес», БКИ, ФССП, КАД, ЕФРСБ, стоп-лист, обороты, АБС | FastAPI |
@@ -107,7 +115,31 @@ TODO (Risk & AI): скоринг, движок решения, валидаци�
 
 ## Переменные окружения
 
-TODO (Platform): таблица из `.env.example` — имя, назначение, значение по умолчанию.
+Все переменные — в [`.env.example`](.env.example); для локального запуска его достаточно скопировать в `.env` без правок. Настройки приложения (`SOURCE_*`, `JWT_*`, сроки), которых нет в `.env`, берут значение по умолчанию из кода; переменные PostgreSQL обязательны.
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | `credit` | База PostgreSQL; на стенде пароль генерируется |
+| `POSTGRES_PORT` | `5433` | Порт БД на хосте (5433 — чтобы не конфликтовать с локальным Postgres) |
+| `FRONTEND_PORT` | `3000` | Кабинеты клиента и сотрудника |
+| `API_PORT` | `8000` | Кредитное API и Swagger |
+| `MOCKS_PORT` | `8090` | Моки внешних источников и их Swagger |
+| `JWT_SECRET` | демо-строка | Подпись токенов входа; на стенде — случайная, генерируется `deploy.sh` |
+| `JWT_TTL_SECONDS` | `28800` | Срок жизни токена, 8 часов |
+| `DEMO_PASSWORD` | `demo` | Пароль всех демо-учёток |
+| `LOG_LEVEL` | `INFO` | Уровень логов api и worker |
+| `WORKER_POLL_INTERVAL` | `1.0` | Как часто воркер опрашивает outbox, с |
+| `SOURCE_TIMEOUT_SECONDS` | `5` | Таймаут запроса к источнику, с |
+| `SOURCE_ATTEMPTS` | `3` | Попыток на запрос (5xx и таймауты повторяются с backoff) |
+| `SOURCE_BREAKER_FAILURES` | `3` | Сбоев подряд до открытия circuit breaker'а |
+| `SOURCE_BREAKER_COOLDOWN_SECONDS` | `20` | Пауза открытого breaker'а, с; короче `ENRICHMENT_RETRY_SECONDS` |
+| `SOURCE_CACHE_TTL_SECONDS` | `300` | Кэш справочных ответов по ИНН (кроме БКИ), с; `0` — выключен |
+| `ENRICHMENT_RETRY_SECONDS` | `30` | Повтор обогащения, если источник недоступен, с |
+| `MOCK_LATENCY_MS_MIN`, `MOCK_LATENCY_MS_MAX` | `200`, `1500` | Искусственная задержка ответов моков, мс |
+| `MOCK_ERROR_RATE` | `0` | Хаос-режим при старте: доля ответов 503 у всех источников |
+| `SITE_ADDRESS` | — | Только для стенда: адрес для HTTPS, `deploy.sh` ставит `<IP>.sslip.io` |
+
+Сроки (оферта 5 дней, подписание 3 дня, дозапрос 3 дня, черновик 30 дней, ожидание источника 30 минут) и `SSE_MAX_SECONDS` тоже переопределяются переменными с именами полей из [`backend/app/config.py`](backend/app/config.py) — `OFFER_TTL_DAYS`, `SIGNING_TTL_DAYS` и т. д.; `DATABASE_URL` и `MOCKS_URL` задаёт `docker-compose.yml`.
 
 ## API
 
@@ -116,7 +148,9 @@ TODO (Platform): таблица из `.env.example` — имя, назначен
 
 ## Тесты
 
-`make test` — тесты backend и mocks. Тесты бэкенда по умолчанию идут на SQLite; `TEST_DATABASE_URL=postgresql+psycopg://…` прогоняет их на Postgres (подробнее — [`docs/backend.md`](docs/backend.md)). TODO: e2e на Playwright, описание CI в GitHub Actions.
+`make test` — тесты backend и mocks. Тесты бэкенда по умолчанию идут на SQLite; `TEST_DATABASE_URL=postgresql+psycopg://…` прогоняет их на Postgres (подробнее — [`docs/backend.md`](docs/backend.md)). `make e2e` — сквозные сценарии TS-01…TS-09 через API: вся коллекция Bruno (89 запросов, 163 проверки, около 2 минут) против поднятого стека. Запускается в контейнере Node, ставить ничего не нужно; отчёт — `e2e-report/report.html`.
+
+CI (GitHub Actions, каждый PR и push в main): ruff, тесты backend и mocks, сборка фронта, затем `docker compose up --wait` всех сервисов и `make e2e` на поднятом стеке; отчёт e2e — артефакт сборки.
 
 ## Разработка без Docker
 

@@ -1,13 +1,15 @@
 import re
+import time
 import uuid
 from functools import cache
 from pathlib import Path
 from typing import Any
 
 import yaml
-from fastapi import FastAPI, Request, Response, status
+from fastapi import Depends, FastAPI, Request, Response, status
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
-from app import db, errors
+from app import db, errors, metrics
 from app.api import admin, applications, bank, catalog, events
 from app.context import set_correlation_id
 
@@ -31,11 +33,17 @@ async def correlation_id(request: Request, call_next) -> Response:
     value = request.headers.get(CORRELATION_HEADER, "")
     value = value if _CORRELATION_RE.match(value) else uuid.uuid4().hex
     set_correlation_id(value)
+    started = time.monotonic()
     try:
         response = await call_next(request)
     finally:
         set_correlation_id(None)
     response.headers[CORRELATION_HEADER] = value
+    # Шаблон роута, а не путь: /applications/{app_id}, иначе метка на каждую заявку
+    route = getattr(request.scope.get("route"), "path", "unmatched")
+    if route != "/metrics":
+        metrics.HTTP_REQUESTS.labels(request.method, route, response.status_code).inc()
+        metrics.HTTP_SECONDS.labels(request.method, route).observe(time.monotonic() - started)
     return response
 
 
@@ -65,3 +73,11 @@ def ready(response: Response) -> dict[str, str]:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {"status": "unavailable", "db": "down"}
     return {"status": "ok", "db": "up"}
+
+
+@app.get("/metrics", tags=["service"])
+def prometheus_metrics(session_factory=Depends(db.get_session_factory)) -> Response:
+    """Метрики Prometheus: HTTP-запросы и бизнес-срез из БД (app/metrics.py)."""
+    with session_factory() as session:
+        metrics.refresh_from_db(session)
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)

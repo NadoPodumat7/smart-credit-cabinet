@@ -48,4 +48,4 @@ npm run dev        # http://localhost:5173
 Вход пока заглушка: роль хранится в `localStorage`. Когда Platform поднимет Keycloak или JWT, роль и организация будут приходить из `GET /me`.
 
 Когда появится `package-lock.json`, CI сам включит сборку фронта (`npm ci`, `npm run lint`, `npm run build`).
-Сервис `frontend` в `docker-compose.yml` добавляет Platform после появления Dockerfile.
+В compose фронт собирается `frontend/Dockerfile` (контекст — корень репозитория, ради `copy/`) и раздаётся nginx на http://localhost:3000. `frontend/nginx.conf` проксирует `/api/*` в сервис api со снятием префикса, как Vite в dev, и не буферизует SSE.

@@ -294,6 +294,8 @@ class ExternalCheck(Base):
     status: Mapped[str] = mapped_column(String(16))  # OK, ERROR
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     latency_ms: Mapped[int | None]
+    # Состояние circuit breaker'а источника на момент запроса: CLOSED, OPEN, HALF_OPEN.
+    circuit_breaker: Mapped[str | None] = mapped_column(String(16))
     error: Mapped[str | None] = mapped_column(Text)
     data: Mapped[dict[str, Any] | None] = mapped_column(JsonB)
     received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
