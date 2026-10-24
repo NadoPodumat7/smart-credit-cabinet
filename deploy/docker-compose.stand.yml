@@ -1,0 +1,48 @@
+# Оверрайд для публичного стенда, поверх основного docker-compose.yml:
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.stand.yml up -d --build --wait
+# Наружу — только Caddy (80, 443). api и моки слушают только localhost ВМ: хаос-режим и отладка — по SSH.
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  postgres:
+    <<: *restart
+
+  mocks:
+    <<: *restart
+    ports: !override
+      - "127.0.0.1:${MOCKS_PORT:-8090}:8090"
+
+  api:
+    <<: *restart
+    ports: !override
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+
+  worker:
+    <<: *restart
+
+  frontend:
+    <<: *restart
+    ports: !reset []
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    <<: *restart
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?SITE_ADDRESS не задан в .env, например 203.0.113.10.sslip.io}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+
+volumes:
+  caddy_data:
+  caddy_config:

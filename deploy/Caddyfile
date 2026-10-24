@@ -1,0 +1,30 @@
+# Публичный стенд: HTTPS от Let's Encrypt на SITE_ADDRESS (по умолчанию <IP>.sslip.io — домен не нужен).
+# Наружу — только кабинеты (frontend, он же проксирует /api) и Swagger кредитного API.
+# Моки с /admin/chaos и база снаружи недоступны.
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Swagger кредитного API: /docs грузит схему с /openapi.json
+	handle /docs* {
+		reverse_proxy api:8000
+	}
+	handle /openapi.json {
+		reverse_proxy api:8000
+	}
+
+	# Кабинеты и /api (включая SSE — Caddy не буферизует text/event-stream)
+	handle {
+		reverse_proxy frontend:80
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
