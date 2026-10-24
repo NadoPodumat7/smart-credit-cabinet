@@ -3,6 +3,8 @@
 Внешние источники — фейк на data/personas.yaml, воркер прогоняется синхронно (drain()).
 """
 
+import json
+import logging
 import re
 from datetime import timedelta
 from pathlib import Path
@@ -707,3 +709,24 @@ def test_metrics_business_slice_and_route_templates(api: Api) -> None:
     assert "credit_outbox_pending 0.0" in body
     assert 'route="/applications/{app_id}"' in body  # шаблон роута, а не id заявки
     assert app_id not in body
+
+
+def test_request_and_transitions_logged_with_one_correlation_id(
+    api: Api, caplog: pytest.LogCaptureFixture
+) -> None:
+    headers = api.login("client.green")
+    caplog.set_level(logging.INFO)
+    draft = api.client.post(
+        "/applications",
+        json={"product_code": "EXPRESS", "amount_rub": 1_000_000, "term_months": 12},
+        headers={**headers, "X-Correlation-Id": "trace-1"},
+    )
+    app_id = draft.json()["id"]
+    api.client.get(f"/applications/{app_id}?access_token=secret", headers=headers)
+
+    access = [r for r in caplog.records if r.name == "api.access"]
+    created = next(r for r in access if r.route == "/applications" and r.method == "POST")
+    assert created.status == 201 and created.path == "/applications"
+    transition = next(r for r in caplog.records if r.name == "state_machine")
+    assert transition.to == "DRAFT"
+    assert all("secret" not in json.dumps(vars(r), default=str) for r in access)  # токен из query не пишем

@@ -100,10 +100,11 @@ def seed(session: Session, personas: list[dict[str, Any]], demo_password: str = 
 
 
 def main() -> None:
+    from app import logs
     from app.config import settings
     from app.db import engine
 
-    logging.basicConfig(level=settings.log_level)
+    logs.setup("migrate")
     path = personas_path()
     personas = load_personas(path)
     with Session(engine) as session, session.begin():

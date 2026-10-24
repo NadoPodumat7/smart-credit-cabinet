@@ -72,6 +72,8 @@ TODO (Platform): требования профиля `ai`.
 
 Тот же маршрут без интерфейса — коллекция Bruno [`docs/collection/`](docs/collection/): папки 01–06 и негативные проверки 07, запускаются целиком одной кнопкой.
 
+Логи всех сервисов — JSON с `correlation_id`: `make trace CID=<id>` показывает путь одной заявки через api, worker и mocks (id — заголовок `X-Correlation-Id` ответа или поле `correlation_id` в истории заявки). ИНН в логах замаскирован.
+
 Мониторинг: `make up-obs` поднимает всё вместе с Prometheus и Grafana. Дашборд «Кредитный конвейер» на http://localhost:3001 показывает заявки по статусам, решения, обращения к источникам и состояние circuit breaker'а каждого источника, время шагов конвейера и число воркеров. Демо хаоса удобно смотреть на нём: после `make chaos-bki-down` breaker БКИ становится `OPEN`, растёт «Ждут источник», после `make chaos-off` всё возвращается само.
 
 Хаос-режим моков: `make chaos` — текущие сбои, `make chaos-bki-down`, `make chaos-egrul-slow` (ЕГРЮЛ дольше таймаута), `make chaos-off`. Любой источник роняется или замедляется через `POST /admin/chaos` (Swagger моков, раздел «Хаос-режим»), доля ошибок при старте — `MOCK_ERROR_RATE`.
@@ -127,7 +129,8 @@ TODO (Risk & AI): скоринг, движок решения, валидаци�
 | `JWT_SECRET` | демо-строка | Подпись токенов входа; на стенде — случайная, генерируется `deploy.sh` |
 | `JWT_TTL_SECONDS` | `28800` | Срок жизни токена, 8 часов |
 | `DEMO_PASSWORD` | `demo` | Пароль всех демо-учёток |
-| `LOG_LEVEL` | `INFO` | Уровень логов api и worker |
+| `LOG_LEVEL` | `INFO` | Уровень логов api, worker и mocks |
+| `LOG_FORMAT` | `json` | `json` — строка лога = JSON с `correlation_id` (`make trace`), `text` — обычный текст |
 | `WORKER_POLL_INTERVAL` | `1.0` | Как часто воркер опрашивает outbox, с |
 | `SOURCE_TIMEOUT_SECONDS` | `5` | Таймаут запроса к источнику, с |
 | `SOURCE_ATTEMPTS` | `3` | Попыток на запрос (5xx и таймауты повторяются с backoff) |

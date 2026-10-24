@@ -18,6 +18,7 @@ import httpx
 
 from app import metrics
 from app.config import settings
+from app.context import current_correlation_id
 from app.pipeline.resilience import CLOSED, CircuitBreaker, TTLCache
 
 SOURCES = ("EGRUL", "PB", "BKI", "FSSP", "KAD", "EFRSB", "SANCTIONS", "TURNOVER")
@@ -85,7 +86,11 @@ class HttpSources:
         self.cache = cache or TTLCache(settings.source_cache_ttl_seconds)
 
     def _client(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(base_url=self.base_url, timeout=self.timeout, transport=self.transport)
+        # correlation-id уходит и во внешний сервис: в логах mocks тот же id, что у заявки
+        headers = {"X-Correlation-Id": cid} if (cid := current_correlation_id()) else {}
+        return httpx.AsyncClient(
+            base_url=self.base_url, timeout=self.timeout, transport=self.transport, headers=headers
+        )
 
     async def _request(
         self, source: str, method: str, path: str, **kwargs: Any

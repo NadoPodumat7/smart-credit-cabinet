@@ -57,6 +57,7 @@ async def apply(source: str) -> None:
         await asyncio.sleep(c.latency_ms / 1000)
     if c.error_rate and random.random() < c.error_rate:
         c.injected_errors += 1
+        log.warning("chaos: %s отвечает 503", source, extra={"source": source})
         raise HTTPException(status_code=503, detail=f"Хаос-режим: источник {source} недоступен")
 
 

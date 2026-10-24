@@ -16,6 +16,7 @@ from pathlib import Path
 from prometheus_client import start_http_server
 from sqlalchemy import select
 
+from app import logs
 from app.config import settings
 from app.context import set_correlation_id
 from app.db import SessionLocal
@@ -104,7 +105,7 @@ def run_once(session_factory: SessionFactory = SessionLocal, sources: Sources | 
 
 
 def run() -> None:
-    logging.basicConfig(level=settings.log_level)
+    logs.setup("worker")
     start_http_server(settings.metrics_port)
     log.info(
         "worker started, poll interval %.1fs, metrics :%d",

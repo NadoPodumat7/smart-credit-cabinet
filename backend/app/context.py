@@ -15,5 +15,10 @@ def get_correlation_id() -> str:
     return _correlation_id.get() or uuid.uuid4().hex
 
 
+def current_correlation_id() -> str | None:
+    """Текущий correlation-id без генерации нового — для логов."""
+    return _correlation_id.get()
+
+
 def set_correlation_id(value: str | None) -> None:
     _correlation_id.set(value)
