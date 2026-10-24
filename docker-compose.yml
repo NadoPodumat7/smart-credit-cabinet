@@ -88,6 +88,9 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       MOCKS_URL: http://mocks:8090
+      # Профиль ai: make up-ai выставляет http://ollama:11434; пусто — LLM выключена
+      LLM_URL: ${LLM_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct-2507-q4_K_M}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -110,6 +113,17 @@ services:
     healthcheck:
       <<: *healthcheck-defaults
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz"]
+
+  # Объяснение решения простым языком — профиль ai: make up-ai (поднимает и скачивает модель в том ollama_models).
+  # Локальная LLM с открытыми весами в Ollama; без профиля фронт собирает объяснение из шаблонов ru.json.
+  ollama:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:0.12.3}
+    profiles: [ai]
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      <<: *healthcheck-defaults
+      test: ["CMD", "ollama", "list"]
 
   # Наблюдаемость — профиль observability: docker compose --profile observability up -d
   # Метрики api (/metrics) и всех реплик worker (:9100), дашборд «Кредитный конвейер».
@@ -160,3 +174,4 @@ volumes:
   pgdata:
   prometheus_data:
   grafana_data:
+  ollama_models:

@@ -66,3 +66,11 @@ def test_bki_requires_consent() -> None:
     assert client.post("/bki/report", json={"inn": inn}).status_code == 403
     ok = client.post("/bki/report", json={"inn": inn, "consent_id": "c-1"})
     assert ok.status_code == 200
+
+
+def test_synthetic_companies_are_served() -> None:
+    synthetic = [p for p in personas.load().values() if str(p.get("id", "")).startswith("synth-")]
+    assert len(synthetic) >= 30
+    response = client.get(f"/egrul/{synthetic[0]['inn']}")
+    assert response.status_code == 200
+    assert response.json()["name"] == synthetic[0]["egrul"]["name"]

@@ -1,0 +1,467 @@
+{
+ "model_version": "scorecard-v2",
+ "training": {
+  "seed": 2026,
+  "train_size": 14000,
+  "test_size": 6000,
+  "default_rate_train": 0.0619,
+  "method": "optbinning OptimalBinning (монотонные интервалы) → WoE → LogisticRegression"
+ },
+ "scale": {
+  "pdo": 20,
+  "base_score": 600,
+  "base_odds": 50,
+  "offset": 487.1228762045055,
+  "factor": 28.85390081777927
+ },
+ "intercept": -2.720192,
+ "grade_cutoffs": [
+  [
+   "A",
+   608
+  ],
+  [
+   "B",
+   579
+  ],
+  [
+   "C",
+   551
+  ],
+  [
+   "D",
+   519
+  ]
+ ],
+ "factors": [
+  {
+   "name": "business_age_months",
+   "type": "numerical",
+   "bins": [
+    {
+     "count": 1296,
+     "share": 0.0926,
+     "event_rate": 0.1682,
+     "woe": -1.1213,
+     "points": 35,
+     "reason_code": "BUSINESS_AGE_SHORT"
+    },
+    {
+     "count": 3816,
+     "share": 0.2726,
+     "event_rate": 0.0883,
+     "woe": -0.3848,
+     "points": 49,
+     "reason_code": "BUSINESS_AGE_SHORT"
+    },
+    {
+     "count": 4841,
+     "share": 0.3458,
+     "event_rate": 0.0483,
+     "woe": 0.2601,
+     "points": 62,
+     "reason_code": null
+    },
+    {
+     "count": 1660,
+     "share": 0.1186,
+     "event_rate": 0.0265,
+     "woe": 0.8747,
+     "points": 73,
+     "reason_code": null
+    },
+    {
+     "count": 2387,
+     "share": 0.1705,
+     "event_rate": 0.0142,
+     "woe": 1.5049,
+     "points": 86,
+     "reason_code": null
+    }
+   ],
+   "splits": [
+    10.5,
+    23.5,
+    49.5,
+    69.5
+   ],
+   "beta": -0.670419
+  },
+  {
+   "name": "avg_monthly_turnover_rub",
+   "type": "numerical",
+   "bins": [
+    {
+     "count": 2445,
+     "share": 0.1746,
+     "event_rate": 0.1317,
+     "woe": -0.8331,
+     "points": 44,
+     "reason_code": "LOW_TURNOVER"
+    },
+    {
+     "count": 2539,
+     "share": 0.1814,
+     "event_rate": 0.08,
+     "woe": -0.2771,
+     "points": 52,
+     "reason_code": "LOW_TURNOVER"
+    },
+    {
+     "count": 2925,
+     "share": 0.2089,
+     "event_rate": 0.0533,
+     "woe": 0.1555,
+     "points": 59,
+     "reason_code": null
+    },
+    {
+     "count": 5000,
+     "share": 0.3571,
+     "event_rate": 0.0344,
+     "woe": 0.614,
+     "points": 66,
+     "reason_code": null
+    },
+    {
+     "count": 1091,
+     "share": 0.0779,
+     "event_rate": 0.0128,
+     "woe": 1.5904,
+     "points": 81,
+     "reason_code": null
+    }
+   ],
+   "splits": [
+    538500.0,
+    934500.0,
+    1587500.0,
+    5463500.0
+   ],
+   "beta": -0.534943
+  },
+  {
+   "name": "debt_load",
+   "type": "numerical",
+   "bins": [
+    {
+     "count": 6857,
+     "share": 0.4898,
+     "event_rate": 0.0417,
+     "woe": 0.4149,
+     "points": 64,
+     "reason_code": null
+    },
+    {
+     "count": 1619,
+     "share": 0.1156,
+     "event_rate": 0.0562,
+     "woe": 0.0979,
+     "points": 58,
+     "reason_code": null
+    },
+    {
+     "count": 2923,
+     "share": 0.2088,
+     "event_rate": 0.0701,
+     "woe": -0.1355,
+     "points": 54,
+     "reason_code": "HIGH_DEBT_LOAD"
+    },
+    {
+     "count": 1756,
+     "share": 0.1254,
+     "event_rate": 0.0934,
+     "woe": -0.4477,
+     "points": 48,
+     "reason_code": "HIGH_DEBT_LOAD"
+    },
+    {
+     "count": 845,
+     "share": 0.0604,
+     "event_rate": 0.1432,
+     "woe": -0.9323,
+     "points": 40,
+     "reason_code": "HIGH_DEBT_LOAD"
+    }
+   ],
+   "splits": [
+    0.1831149011850357,
+    0.22539357841014862,
+    0.3289862126111984,
+    0.4605582654476166
+   ],
+   "beta": -0.625662
+  },
+  {
+   "name": "credit_history",
+   "type": "categorical",
+   "bins": [
+    {
+     "count": 7676,
+     "share": 0.5483,
+     "event_rate": 0.019,
+     "woe": 1.2218,
+     "points": 81,
+     "reason_code": null
+    },
+    {
+     "count": 3207,
+     "share": 0.2291,
+     "event_rate": 0.0471,
+     "woe": 0.2866,
+     "points": 62,
+     "reason_code": null
+    },
+    {
+     "count": 690,
+     "share": 0.0493,
+     "event_rate": 0.4087,
+     "woe": -2.349,
+     "points": 9,
+     "reason_code": "BKI_DELINQUENCY_30P"
+    },
+    {
+     "count": 2427,
+     "share": 0.1734,
+     "event_rate": 0.1187,
+     "woe": -0.7142,
+     "points": 42,
+     "reason_code": "BKI_DELINQUENCY_LT30"
+    }
+   ],
+   "groups": [
+    [
+     "clean"
+    ],
+    [
+     "none"
+    ],
+    [
+     "overdue_30p"
+    ],
+    [
+     "overdue_lt30"
+    ]
+   ],
+   "beta": -0.69754
+  },
+  {
+   "name": "tax_debt_rub",
+   "type": "numerical",
+   "bins": [
+    {
+     "count": 12326,
+     "share": 0.8804,
+     "event_rate": 0.0471,
+     "woe": 0.2878,
+     "points": 62,
+     "reason_code": null
+    },
+    {
+     "count": 1674,
+     "share": 0.1196,
+     "event_rate": 0.1708,
+     "woe": -1.1396,
+     "points": 35,
+     "reason_code": "TAX_DEBT"
+    }
+   ],
+   "splits": [
+    1197.5
+   ],
+   "beta": -0.660168
+  },
+  {
+   "name": "lawsuits_to_revenue",
+   "type": "numerical",
+   "bins": [
+    {
+     "count": 12184,
+     "share": 0.8703,
+     "event_rate": 0.0503,
+     "woe": 0.2193,
+     "points": 60,
+     "reason_code": null
+    },
+    {
+     "count": 984,
+     "share": 0.0703,
+     "event_rate": 0.1209,
+     "woe": -0.7379,
+     "points": 44,
+     "reason_code": "LAWSUITS"
+    },
+    {
+     "count": 832,
+     "share": 0.0594,
+     "event_rate": 0.1623,
+     "woe": -1.0793,
+     "points": 38,
+     "reason_code": "LAWSUITS"
+    }
+   ],
+   "splits": [
+    0.00438116816803813,
+    0.05637548305094242
+   ],
+   "beta": -0.596689
+  },
+  {
+   "name": "fssp_proceedings",
+   "type": "numerical",
+   "bins": [
+    {
+     "count": 13002,
+     "share": 0.9287,
+     "event_rate": 0.0514,
+     "woe": 0.1973,
+     "points": 61,
+     "reason_code": null
+    },
+    {
+     "count": 998,
+     "share": 0.0713,
+     "event_rate": 0.1994,
+     "woe": -1.3297,
+     "points": 30,
+     "reason_code": "FSSP_PROCEEDINGS"
+    }
+   ],
+   "splits": [
+    0.5
+   ],
+   "beta": -0.700277
+  },
+  {
+   "name": "industry_risk",
+   "type": "categorical",
+   "bins": [
+    {
+     "count": 2533,
+     "share": 0.1809,
+     "event_rate": 0.0758,
+     "woe": -0.2194,
+     "points": 50,
+     "reason_code": "INDUSTRY_RISK_HIGH"
+    },
+    {
+     "count": 4302,
+     "share": 0.3073,
+     "event_rate": 0.0542,
+     "woe": 0.1402,
+     "points": 61,
+     "reason_code": null
+    },
+    {
+     "count": 7165,
+     "share": 0.5118,
+     "event_rate": 0.0617,
+     "woe": 0.0031,
+     "points": 57,
+     "reason_code": null
+    }
+   ],
+   "groups": [
+    [
+     "high"
+    ],
+    [
+     "low"
+    ],
+    [
+     "medium"
+    ]
+   ],
+   "beta": -1.013844
+  },
+  {
+   "name": "bki_inquiries_30d",
+   "type": "numerical",
+   "bins": [
+    {
+     "count": 3767,
+     "share": 0.2691,
+     "event_rate": 0.0268,
+     "woe": 0.8691,
+     "points": 67,
+     "reason_code": null
+    },
+    {
+     "count": 4592,
+     "share": 0.328,
+     "event_rate": 0.0414,
+     "woe": 0.4224,
+     "points": 62,
+     "reason_code": null
+    },
+    {
+     "count": 3052,
+     "share": 0.218,
+     "event_rate": 0.0704,
+     "woe": -0.1401,
+     "points": 55,
+     "reason_code": "MANY_BKI_REQUESTS"
+    },
+    {
+     "count": 1501,
+     "share": 0.1072,
+     "event_rate": 0.0993,
+     "woe": -0.5154,
+     "points": 50,
+     "reason_code": "MANY_BKI_REQUESTS"
+    },
+    {
+     "count": 1088,
+     "share": 0.0777,
+     "event_rate": 0.1949,
+     "woe": -1.3008,
+     "points": 41,
+     "reason_code": "MANY_BKI_REQUESTS"
+    }
+   ],
+   "splits": [
+    0.5,
+    1.5,
+    2.5,
+    3.5
+   ],
+   "beta": -0.419355
+  },
+  {
+   "name": "turnover_mismatch",
+   "type": "numerical",
+   "bins": [
+    {
+     "count": 12005,
+     "share": 0.8575,
+     "event_rate": 0.0553,
+     "woe": 0.1193,
+     "points": 58,
+     "reason_code": null
+    },
+    {
+     "count": 968,
+     "share": 0.0691,
+     "event_rate": 0.062,
+     "woe": -0.0087,
+     "points": 56,
+     "reason_code": null
+    },
+    {
+     "count": 1027,
+     "share": 0.0734,
+     "event_rate": 0.1392,
+     "woe": -0.8992,
+     "points": 44,
+     "reason_code": "TURNOVER_MISMATCH"
+    }
+   ],
+   "splits": [
+    0.12389983981847763,
+    0.42379000782966614
+   ],
+   "beta": -0.485187
+  }
+ ]
+}

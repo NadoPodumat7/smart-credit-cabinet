@@ -36,6 +36,7 @@ from app.pipeline import risk
 from app.pipeline.sources import SOURCES, Sources, fetch_all
 from app.services.applications import submit_errors
 from app.services.decisions import apply_decision, create_info_request
+from risk.explain import explain
 from risk.features import Features
 
 log = logging.getLogger("pipeline")
@@ -230,7 +231,16 @@ def _decide(session: Session, app: Application, _: Sources) -> None:
         params,
         answered_info_requests=[ir.what for ir in _answered(session, app.id)],
     )
-    apply_decision(session, app, out, sm.Actor.system("decide"))
+    decision = apply_decision(session, app, out, sm.Actor.system("decide"))
+    # Профиль ai: LLM пересказывает решение простым языком. Нет ответа — None, фронт берёт шаблон.
+    decision.explanation = explain(
+        out.outcome,
+        out.reason_codes,
+        out.offers,
+        llm_url=settings.llm_url,
+        model=settings.llm_model,
+        timeout=settings.llm_timeout_seconds,
+    )
 
 
 def _prepare_contract(session: Session, app: Application, _: Sources) -> None:

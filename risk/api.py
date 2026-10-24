@@ -11,11 +11,11 @@ id, сроки оферт и график с датами добавляет б�
 """
 
 from collections.abc import Collection, Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
-from risk import calc, scorecard
+from risk import calc, scorecard, scorecard_v2
 from risk.features import Features
 from risk.policy import (
     POLICY_V1,
@@ -149,35 +149,70 @@ def _offer(
     )
 
 
-def score(features: Features, request: LoanRequest, policy: Mapping[str, Any] = POLICY_V1) -> ScoreResult:
+# Решение принимает v1 (экспертные баллы). v2 считается рядом как challenger: видно, как бы она
+# оценила заявку, но на решение она не влияет — обучена на синтетике (docs/risk-model.md).
+CHAMPION_MODEL = "scorecard-v1"
+CHALLENGER_MODEL = "scorecard-v2"
+MODELS = (CHAMPION_MODEL, CHALLENGER_MODEL)
+
+
+def debt_load_for(features: Features, request: LoanRequest, policy: Mapping[str, Any] = POLICY_V1) -> float:
     """Нагрузку считаем по ставке «от»: рейтинга на этом шаге ещё нет."""
+    product = get_product(request.product_code)
+    rate = product_rate_pct(product, "A", policy)
+    return debt_load(features, request.amount_rub, request.term_months, rate)
+
+
+def _score_with(model: str, features: Features, load: float) -> ScoreResult:
+    if model == CHAMPION_MODEL:
+        points = scorecard.score_factors(features, load)
+        total = sum(p.points for p in points)
+        grade = scorecard.grade_for(total)
+        pd = scorecard.GRADE_PD[grade]
+    elif model == CHALLENGER_MODEL:
+        points = scorecard_v2.score_factors(features, load)
+        total = sum(p.points for p in points)
+        grade = scorecard_v2.grade_for(total)
+        pd = round(scorecard_v2.pd_for(total), 4)
+    else:
+        raise ValueError(f"Неизвестная модель {model!r}, есть: {', '.join(MODELS)}")
+    return ScoreResult(
+        score=total,
+        grade=grade,
+        pd=pd,
+        model_version=model,
+        factors=[
+            FactorContribution(p.factor, p.value, p.points, p.max_points, p.reason_code) for p in points
+        ],
+        reason_codes=scorecard.reason_codes(points),
+    )
+
+
+def score(
+    features: Features,
+    request: LoanRequest,
+    policy: Mapping[str, Any] = POLICY_V1,
+    *,
+    model: str = CHAMPION_MODEL,
+    challenger: bool = True,
+) -> ScoreResult:
+    """Балл, рейтинг и PD. При стоп-факторе баллы не считаем — сразу отказ."""
     stops = stop_factors(features, policy)
     if stops:
         return ScoreResult(
             score=0,
             grade="E",
             pd=scorecard.GRADE_PD["E"],
-            model_version=scorecard.MODEL_VERSION,
+            model_version=model,
             reason_codes=stops,
             skipped=True,
         )
 
-    product = get_product(request.product_code)
-    indicative_rate = product_rate_pct(product, "A", policy)
-    load = debt_load(features, request.amount_rub, request.term_months, indicative_rate)
-    points = scorecard.score_factors(features, load)
-    total = sum(p.points for p in points)
-    grade = scorecard.grade_for(total)
-    return ScoreResult(
-        score=total,
-        grade=grade,
-        pd=scorecard.GRADE_PD[grade],
-        model_version=scorecard.MODEL_VERSION,
-        factors=[
-            FactorContribution(p.factor, p.value, p.points, p.max_points, p.reason_code) for p in points
-        ],
-        reason_codes=scorecard.reason_codes(points),
-    )
+    load = debt_load_for(features, request, policy)
+    result = _score_with(model, features, load)
+    if challenger and model == CHAMPION_MODEL:
+        result = replace(result, challenger=_score_with(CHALLENGER_MODEL, features, load))
+    return result
 
 
 def _automatic(

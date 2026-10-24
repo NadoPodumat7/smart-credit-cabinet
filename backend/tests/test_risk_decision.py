@@ -1,4 +1,4 @@
-"""Каждая персона из data/personas.yaml получает свой ожидаемый балл и решение."""
+"""Каждая персона из data/personas.yaml получает свой ожидаемый балл и решение — на обеих моделях."""
 
 import json
 from dataclasses import replace
@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from app import seed
-from risk.api import BANK_STATEMENT_6M, LoanRequest, OfferKind, Outcome, decide, score
+from risk.api import BANK_STATEMENT_6M, CHALLENGER_MODEL, LoanRequest, OfferKind, Outcome, decide, score
 from risk.features import Features, build_features
 from risk.policy import POLICY_V1
 
@@ -30,12 +30,14 @@ def application_form(persona: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def run(persona_id: str, extra_turnover_rub: int = 0, answered: tuple[str, ...] = ()):
+def run(
+    persona_id: str, extra_turnover_rub: int = 0, answered: tuple[str, ...] = (), model: str = "scorecard-v1"
+):
     persona = PERSONAS[persona_id]
     form = application_form(persona)
     features = build_features(persona, form, AS_OF, extra_turnover_rub=extra_turnover_rub)
     request = LoanRequest.from_form(form)
-    result = score(features, request)
+    result = score(features, request, model=model)
     return features, request, result, decide(features, request, result, answered_info_requests=answered)
 
 
@@ -170,3 +172,39 @@ def test_build_features_requires_all_sources() -> None:
 
     with pytest.raises(KeyError, match="bki"):
         build_features(persona, application_form(persona), AS_OF)
+
+
+# Scorecard v2 решение не принимает (challenger), но фиксируем её исходы: после переобучения
+# сразу видно, что поменялось. «Жёлтую» v2 считает рискованнее (рейтинг D) и отдала бы
+# андеррайтеру — поэтому v2 и не champion, пока политику не пересчитали (docs/risk-model.md).
+V2_EXPECTED = {
+    "green": (Outcome.APPROVED, None),
+    "yellow": (Outcome.MANUAL_REVIEW, Outcome.COUNTER_OFFER),
+    "info_request": (Outcome.INFO_REQUESTED, None),
+    "manual": (Outcome.MANUAL_REVIEW, Outcome.APPROVED),
+    "red": (Outcome.REJECTED, None),
+}
+
+
+@pytest.mark.parametrize("persona_id", list(V2_EXPECTED))
+def test_v2_golden_outcomes(persona_id: str) -> None:
+    _, _, result, decision = run(persona_id, model=CHALLENGER_MODEL)
+
+    assert result.model_version == CHALLENGER_MODEL
+    assert (decision.outcome, decision.recommendation) == V2_EXPECTED[persona_id]
+
+
+def test_v2_info_request_then_approved() -> None:
+    extra = PERSONAS["info_request"]["info_request"]["client_answer"]["additional_monthly_turnover"]
+    _, _, _, decision = run(
+        "info_request", extra_turnover_rub=extra, answered=(BANK_STATEMENT_6M,), model=CHALLENGER_MODEL
+    )
+    assert decision.outcome == Outcome.APPROVED
+
+
+@pytest.mark.parametrize("persona_id", ["green", "yellow", "info_request", "manual"])
+def test_challenger_attached_but_does_not_decide(persona_id: str) -> None:
+    features, request, result, decision = run(persona_id)
+
+    assert result.challenger is not None and result.challenger.model_version == CHALLENGER_MODEL
+    assert decide(features, request, replace(result, challenger=None)) == decision

@@ -40,5 +40,11 @@ class Settings(BaseSettings):
     # SSE-соединение живёт столько, потом браузер переподключается по Last-Event-ID.
     sse_max_seconds: int = 300
 
+    # Объяснение решения через LLM (профиль ai, Ollama). Пустой адрес — LLM выключена.
+    llm_url: str = ""
+    llm_model: str = "qwen3:4b-instruct-2507-q4_K_M"
+    # На процессоре без видеокарты модель 4B отвечает за 10–20 секунд.
+    llm_timeout_seconds: float = 25.0
+
 
 settings = Settings()
