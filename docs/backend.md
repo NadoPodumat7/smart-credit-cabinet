@@ -73,6 +73,7 @@ cd backend && uv run pytest -q
   `decide()` (`api.py`), продукты, калькулятор. Бэкенд вызывает их через адаптер
   `app/pipeline/risk.py`; новая версия модели или политики подключается без правок конвейера.
   Параметры политики админка версионирует по схеме `POLICY_V1`.
-- **Platform.** Внешние источники — `HttpSources` в `app/pipeline/sources.py` (сюда — circuit breaker и кэш).
+- **Platform.** Внешние источники — `HttpSources` в `app/pipeline/sources.py`: ретраи, circuit breaker
+  и кэш по ИНН (`app/pipeline/resilience.py`); состояние breaker'а пишется в `external_checks.circuit_breaker`.
   Проверка токена — `current_user()` в `app/security.py` (сюда — OIDC, если вернёмся к Keycloak).
 - **Капитан.** Валидаторы ИНН/ОГРН — `shared/validators.py`; тексты кодов ошибок и статусов — `copy/ru.json`.

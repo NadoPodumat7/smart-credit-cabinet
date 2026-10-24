@@ -140,11 +140,12 @@ def enrich(session_factory: SessionFactory, app_id: uuid.UUID, sources: Sources)
         existing = _checks(session, app_id)
         for r in results:
             check = existing.get(r.source) or ExternalCheck(application_id=app_id, source=r.source)
-            check.status, check.attempts, check.latency_ms, check.error = (
+            check.status, check.attempts, check.latency_ms, check.error, check.circuit_breaker = (
                 r.status,
                 r.attempts,
                 r.latency_ms,
                 r.error,
+                r.circuit_breaker,
             )
             if r.status == "OK":
                 check.data, check.received_at = r.data, utcnow()

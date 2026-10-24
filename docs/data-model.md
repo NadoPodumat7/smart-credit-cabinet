@@ -151,6 +151,7 @@ erDiagram
     string status
     integer attempts
     integer latency_ms
+    string circuit_breaker
     text error
     jsonb data
     datetime received_at

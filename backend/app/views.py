@@ -269,6 +269,7 @@ def check_view(check: ExternalCheck) -> dict[str, Any]:
         "status": check.status,
         "attempts": check.attempts,
         "latency_ms": check.latency_ms,
+        "circuit_breaker": check.circuit_breaker or "CLOSED",
         "received_at": iso(check.received_at),
         "error": check.error,
         "data": check.data or {},

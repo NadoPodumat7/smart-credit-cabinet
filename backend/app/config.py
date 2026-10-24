@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     # Внешние источники (моки): таймаут на запрос и число попыток.
     source_timeout_seconds: float = 5.0
     source_attempts: int = 3
+    # Circuit breaker источника: столько сбоев подряд (каждый — после всех попыток) → пауза, секунды.
+    # Пауза короче enrichment_retry_seconds: следующий повтор заявки уже идёт пробным запросом.
+    source_breaker_failures: int = 3
+    source_breaker_cooldown_seconds: float = 20.0
+    # Кэш справочных ответов по ИНН (всё, кроме БКИ), секунды; 0 — выключен.
+    source_cache_ttl_seconds: float = 300.0
 
     # Сроки, дни/минуты.
     offer_ttl_days: int = 5
