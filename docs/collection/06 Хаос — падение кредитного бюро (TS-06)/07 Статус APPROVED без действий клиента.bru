@@ -1,0 +1,29 @@
+meta {
+  name: Статус: APPROVED без действий клиента
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/applications/{{appId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+script:pre-request {
+  // повтор обогащения — по таймеру через 30 с после ENRICHMENT_PENDING (ENRICHMENT_RETRY_SECONDS)
+  await bru.sleep(35000);
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("status", function () {
+    expect(res.body.status).to.equal("APPROVED");
+  });
+}

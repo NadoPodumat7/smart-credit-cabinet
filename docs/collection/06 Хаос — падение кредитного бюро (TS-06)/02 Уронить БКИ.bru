@@ -1,0 +1,26 @@
+meta {
+  name: Уронить БКИ
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{mocksUrl}}/admin/chaos
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "source": "BKI"
+  }
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("БКИ отвечает 503", function () {
+    expect(res.body.BKI.error_rate).to.equal(1);
+  });
+}

@@ -1,0 +1,20 @@
+meta {
+  name: Поднять БКИ
+  type: http
+  seq: 6
+}
+
+delete {
+  url: {{mocksUrl}}/admin/chaos
+  body: none
+  auth: none
+}
+
+tests {
+  test("статус 200", function () {
+    expect(res.status).to.equal(200);
+  });
+  test("БКИ снова здоров", function () {
+    expect(res.body.BKI.error_rate).to.equal(0);
+  });
+}

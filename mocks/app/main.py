@@ -1,19 +1,19 @@
 """Моки внешних источников.
 
 Ответы детерминированы по ИНН и берутся из data/personas.yaml.
-Хаос-режим (MOCK_ERROR_RATE, POST /admin/chaos) появится в субботу.
+Хаос-режим (MOCK_ERROR_RATE, /admin/chaos) роняет или замедляет любой источник — app/chaos.py.
 """
 
 import asyncio
 import os
 import random
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from app import personas
+from app import chaos, personas
 
 LATENCY_MIN_MS = int(os.getenv("MOCK_LATENCY_MS_MIN", "200"))
 LATENCY_MAX_MS = int(os.getenv("MOCK_LATENCY_MS_MAX", "1500"))
@@ -27,6 +27,7 @@ async def _latency() -> None:
 
 
 async def _source(inn: str, source: str) -> dict[str, Any]:
+    await chaos.apply(source.upper())
     await _latency()
     persona = personas.get(inn)
     if persona is None:
@@ -102,6 +103,7 @@ _loans: dict[str, str] = {}
 
 @app.post("/abs/loans", tags=["АБС"])
 async def abs_loans(req: DisbursementRequest) -> dict[str, Any]:
+    await chaos.apply("ABS")
     await _latency()
     loan_id = _loans.setdefault(req.application_id, str(uuid.uuid4()))
     return {"loan_id": loan_id, "status": "DISBURSED", **req.model_dump()}
@@ -118,6 +120,7 @@ async def analyze_statement(req: StatementRequest) -> dict[str, Any]:
 
     Ответ — из personas.yaml → info_request.client_answer (сценарий «Дозапрос», TS-03).
     """
+    await chaos.apply("STATEMENTS")
     await _latency()
     persona = personas.get(req.inn)
     if persona is None:
@@ -128,3 +131,30 @@ async def analyze_statement(req: StatementRequest) -> dict[str, Any]:
         "document_id": req.document_id,
         "additional_monthly_turnover": answer.get("additional_monthly_turnover", 0),
     }
+
+
+class ChaosRequest(BaseModel):
+    source: Literal[chaos.SOURCES + ("ALL",)]  # type: ignore[valid-type]
+    error_rate: float = Field(default=1.0, ge=0, le=1, description="Доля ответов 503: 1 — источник лежит")
+    latency_ms: int = Field(default=0, ge=0, le=60_000, description="Добавочная задержка ответа, мс")
+
+
+@app.get("/admin/chaos", tags=["Хаос-режим"])
+def chaos_state() -> dict[str, dict]:
+    """Текущие сбои по источникам и сколько ошибок уже отдано."""
+    return chaos.snapshot()
+
+
+@app.post("/admin/chaos", tags=["Хаос-режим"])
+def chaos_set(req: ChaosRequest) -> dict[str, dict]:
+    """Уронить или замедлить источник: `{"source": "BKI"}` — БКИ отвечает 503,
+    `{"source": "EGRUL", "error_rate": 0, "latency_ms": 8000}` — ЕГРЮЛ отвечает дольше таймаута."""
+    chaos.configure(req.source, error_rate=req.error_rate, latency_ms=req.latency_ms)
+    return chaos.snapshot()
+
+
+@app.delete("/admin/chaos", tags=["Хаос-режим"])
+def chaos_reset() -> dict[str, dict]:
+    """Все источники снова здоровы (доля ошибок — из MOCK_ERROR_RATE)."""
+    chaos.reset()
+    return chaos.snapshot()
