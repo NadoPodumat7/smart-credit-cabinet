@@ -121,7 +121,9 @@ TODO (Platform): таблица из `.env.example` — имя, назначен
 
 ## Тесты
 
-`make test` — тесты backend и mocks. Тесты бэкенда по умолчанию идут на SQLite; `TEST_DATABASE_URL=postgresql+psycopg://…` прогоняет их на Postgres (подробнее — [`docs/backend.md`](docs/backend.md)). TODO: e2e на Playwright, описание CI в GitHub Actions.
+`make test` — тесты backend и mocks. Тесты бэкенда по умолчанию идут на SQLite; `TEST_DATABASE_URL=postgresql+psycopg://…` прогоняет их на Postgres (подробнее — [`docs/backend.md`](docs/backend.md)). `make e2e` — сквозные сценарии TS-01…TS-09 через API: вся коллекция Bruno (89 запросов, 163 проверки, около 2 минут) против поднятого стека. Запускается в контейнере Node, ставить ничего не нужно; отчёт — `e2e-report/report.html`.
+
+CI (GitHub Actions, каждый PR и push в main): ruff, тесты backend и mocks, сборка фронта, затем `docker compose up --wait` всех сервисов и `make e2e` на поднятом стеке; отчёт e2e — артефакт сборки.
 
 ## Разработка без Docker
 

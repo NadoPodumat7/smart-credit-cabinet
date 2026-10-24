@@ -1,8 +1,12 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 MOCKS_URL ?= http://localhost:8090
+# Имя проекта — name: в docker-compose.yml; e2e подключается к его сети
+COMPOSE_PROJECT ?= smart-credit-cabinet
+BRUNO_CLI := @usebruno/cli@4.2.1
+NODE_IMAGE := node:22.20.0-alpine3.22
 
-.PHONY: help env up down logs ps seed test lint lock demo-reset chaos chaos-bki-down chaos-egrul-slow chaos-off
+.PHONY: help env up down logs ps seed test e2e lint lock demo-reset chaos chaos-bki-down chaos-egrul-slow chaos-off
 
 help: ## Список команд
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -28,6 +32,14 @@ seed: env ## Перезалить демо-данные (идемпотентн�
 test: ## Тесты backend и mocks
 	cd backend && uv run pytest
 	cd mocks && uv run pytest
+
+e2e: ## e2e: вся коллекция Bruno (TS-01…TS-09) против поднятого стека, Node не нужен; отчёт — e2e-report/
+	@mkdir -p e2e-report
+	docker run --rm --network $(COMPOSE_PROJECT)_default \
+		-v "$(CURDIR)/docs/collection:/collection:ro" -v "$(CURDIR)/e2e-report:/report" -w /collection \
+		$(NODE_IMAGE) npx -y $(BRUNO_CLI) run --env local \
+		--env-var baseUrl=http://api:8000 --env-var mocksUrl=http://mocks:8090 \
+		--reporter-junit /report/junit.xml --reporter-html /report/report.html
 
 lint: ## Линтеры
 	uvx ruff@0.13.3 check .
