@@ -8,7 +8,7 @@ BRUNO_CLI := @usebruno/cli@4.2.1
 LLM_MODEL ?= qwen3:4b-instruct-2507-q4_K_M
 NODE_IMAGE := node:22.20.0-alpine3.22
 
-.PHONY: help env up up-obs up-ai down logs trace ps seed test e2e deploy lint lock demo-reset chaos chaos-bki-down chaos-egrul-slow chaos-off
+.PHONY: help env up up-obs up-ai down logs trace ps seed demo-fill test e2e deploy stand-reset lint lock demo-reset chaos chaos-bki-down chaos-egrul-slow chaos-off
 
 help: ## Список команд
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -42,6 +42,9 @@ ps: ## Состояние сервисов
 seed: env ## Перезалить демо-данные (идемпотентно, дублей не будет)
 	$(COMPOSE) run --rm --build migrate python -m app.seed
 
+demo-fill: ## Подать демо-заявки (yellow, info, manual, red; client.green — чистый для TS-01)
+	python3 scripts/demo_fill.py http://localhost:8000
+
 test: ## Тесты backend и mocks
 	cd backend && uv run pytest
 	cd mocks && uv run pytest
@@ -57,6 +60,10 @@ e2e: ## e2e: вся коллекция Bruno (TS-01…TS-09) против под
 deploy: ## Выкатить стенд на ВМ: make deploy HOST=deploy@<IP> (deploy/README.md)
 	@test -n "$(HOST)" || (echo "Укажите HOST=логин@IP" && exit 1)
 	deploy/deploy.sh $(HOST)
+
+stand-reset: ## Стенд перед репетицией и показом: сбросить данные и подать демо-заявки (HOST=логин@IP)
+	@test -n "$(HOST)" || (echo "Укажите HOST=логин@IP" && exit 1)
+	deploy/stand-reset.sh $(HOST)
 
 lint: ## Линтеры
 	uvx ruff@0.13.3 check .
