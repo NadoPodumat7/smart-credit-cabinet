@@ -658,6 +658,55 @@ def test_accountant_fills_owner_submits_and_signs(api: Api) -> None:
     assert api.accept_and_sign(owner, draft["id"])["status"] == "DISBURSED"
 
 
+# --- Вторая модель и LLM-объяснение ----------------------------------------------------------
+
+
+def test_dossier_shows_challenger_model(api: Api) -> None:
+    headers = api.login("client.green")
+    app_id = api.submit_persona("green", headers)["id"]
+    api.drain()
+    dossier = check(
+        "Dossier", api.client.get(f"/bank/applications/{app_id}", headers=api.login("underwriter")).json()
+    )
+    champion, challenger = dossier["score"], dossier["score"]["challenger"]
+    assert challenger is not None and challenger["model_version"] != champion["model_version"]
+    # Решение принимает чемпион: его версия — в скоринге досье.
+    assert champion["model_version"] == "scorecard-v1"
+
+
+def test_llm_explanation_after_commit(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    """LLM зовётся, когда решение уже закоммичено и видно клиенту, а не внутри транзакции."""
+    from app.pipeline import run
+
+    seen: list[str] = []
+
+    def fake_explain(outcome, reasons, offers, **_):
+        with api.factory() as s:
+            seen.append(s.scalars(select(Application.status)).one())  # решение уже в БД
+        return f"Решение: {outcome}. Вариантов: {len(list(offers))}."
+
+    monkeypatch.setattr(settings, "llm_url", "http://ollama:11434")
+    monkeypatch.setattr(run, "explain", fake_explain)
+    headers = api.login("client.green")
+    app_id = api.submit_persona("green", headers)["id"]
+    api.drain()
+
+    assert seen == ["APPROVED"]
+    assert api.get(headers, app_id)["decision"]["explanation"] == "Решение: APPROVED. Вариантов: 1."
+
+
+def test_llm_silent_keeps_template(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.pipeline import run
+
+    monkeypatch.setattr(settings, "llm_url", "http://ollama:11434")
+    monkeypatch.setattr(run, "explain", lambda *a, **k: None)
+    headers = api.login("client.green")
+    app_id = api.submit_persona("green", headers)["id"]
+    api.drain()
+    view = api.get(headers, app_id)
+    assert view["status"] == "APPROVED" and view["decision"]["explanation"] is None
+
+
 def test_routes_match_spec() -> None:
     """Каждый эндпоинт API описан в openapi.yaml, и каждый из спеки реализован."""
 

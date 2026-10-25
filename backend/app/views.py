@@ -259,7 +259,7 @@ def score_view(score: ScoreResult) -> dict[str, Any]:
         "factors": score.factors,
         "reason_codes": score.reason_codes,
         "skipped": score.skipped,
-        "challenger": None,
+        "challenger": score.challenger,
     }
 
 

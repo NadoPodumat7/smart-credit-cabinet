@@ -316,6 +316,8 @@ class ScoreResult(Base):
     reason_codes: Mapped[list[str]] = mapped_column(JsonB, default=list)
     skipped: Mapped[bool] = mapped_column(default=False)
     features: Mapped[dict[str, Any]] = mapped_column(JsonB, default=dict)
+    # Вторая модель (challenger) на тех же признаках: андеррайтер сравнивает, на решение не влияет.
+    challenger: Mapped[dict[str, Any] | None] = mapped_column(JsonB)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, server_default=func.now()
     )
