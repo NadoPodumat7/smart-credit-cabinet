@@ -20,12 +20,40 @@
     U+20AD-20C4;
 }
 
-/* Только цвета Альфы из theme.ts: красный, графит, белый, светло-серый. Без градиентов */
+/* Oswald — узкий плакатный шрифт с кириллицей для заголовков (OFL-Oswald.txt рядом) */
+@font-face {
+  font-family: 'Oswald';
+  font-style: normal;
+  font-weight: 200 700;
+  font-display: swap;
+  src: url('./fonts/oswald-cyrillic.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: 'Oswald';
+  font-style: normal;
+  font-weight: 200 700;
+  font-display: swap;
+  src: url('./fonts/oswald-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Стиль «Коллаж»: бумага, чёрная краска, красный Альфы. Значения — те же, что в theme.ts */
 :root {
   --red: #ef3124;
-  --graphite: #0b1f35;
-  --line: #e6e8eb;
+  --graphite: #171615;
+  --ink: #171615;
+  --paper: #faf6ef;
+  --paper-deep: #ede6d9;
+  --line: rgba(23, 22, 21, 0.14);
   --mono: 'Space Grotesk', ui-monospace, 'Segoe UI', sans-serif;
+  --display: 'Oswald', 'Arial Narrow', 'Roboto Condensed', sans-serif;
+  /* Зерно бумаги — шум SVG прямо в CSS, без внешних файлов */
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.09  0 0 0 0 0.08  0 0 0 0 0.07  0 0 0 0.55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  /* Полутоновый растр, как у газетной печати */
+  --halftone: radial-gradient(circle, var(--ink) 1.1px, transparent 1.5px) 0 0 / 6px 6px;
 }
 
 html,
@@ -37,7 +65,72 @@ body,
 }
 
 body {
-  background: #f3f4f5;
+  background: var(--paper-deep);
+}
+
+/* Зерно поверх всей страницы: бумага, а не экран. Клики проходят насквозь */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+  background-image: var(--grain);
+  opacity: 0.22;
+  mix-blend-mode: multiply;
+}
+
+/* Заголовки — плакатным узким шрифтом */
+h1.ant-typography,
+h2.ant-typography,
+h3.ant-typography,
+.ant-typography h1,
+.ant-typography h2,
+.ant-typography h3,
+.display {
+  font-family: var(--display) !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.005em !important;
+  text-transform: uppercase;
+}
+
+h4.ant-typography,
+.ant-card-head-title,
+.ant-modal-title {
+  font-family: var(--display);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+/* Карточки — листы бумаги с тонкой чёрной рамкой */
+.ant-card {
+  border-color: rgba(23, 22, 21, 0.16);
+}
+
+.ant-card .ant-card-head {
+  border-bottom-color: rgba(23, 22, 21, 0.12);
+}
+
+/* Кнопка-действие — плашка краски: заглавные узким шрифтом */
+.ant-btn-primary,
+.ant-btn-lg {
+  font-family: var(--display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ant-btn-primary:not(:disabled):not(.ant-btn-dangerous) {
+  box-shadow: 3px 3px 0 var(--ink);
+  transition: box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.ant-btn-primary:not(:disabled):not(.ant-btn-dangerous):active {
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+/* Растр для декоративных плашек */
+.halftone {
+  background: var(--halftone);
 }
 
 /* Цифры и суммы — одинаковой ширины, чтобы при пересчёте не прыгали */
@@ -58,30 +151,14 @@ body {
   animation: rise 0.2s ease backwards;
 }
 
-/* Четыре красных уголка как у знака Fidens — на главных блоках экрана.
-   Уголки рисуются сплошной заливкой фона, это не градиент */
+/* Главный блок экрана лежит на красном листе, сдвинутом вправо-вниз, — как вырезка, наклеенная на цветную бумагу */
 .hud {
   position: relative;
+  box-shadow: 7px 7px 0 var(--red);
 }
 
 .hud::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  pointer-events: none;
-  border-radius: inherit;
-  --s: 14px;
-  background:
-    linear-gradient(var(--red), var(--red)) top left / var(--s) 2px,
-    linear-gradient(var(--red), var(--red)) top left / 2px var(--s),
-    linear-gradient(var(--red), var(--red)) top right / var(--s) 2px,
-    linear-gradient(var(--red), var(--red)) top right / 2px var(--s),
-    linear-gradient(var(--red), var(--red)) bottom left / var(--s) 2px,
-    linear-gradient(var(--red), var(--red)) bottom left / 2px var(--s),
-    linear-gradient(var(--red), var(--red)) bottom right / var(--s) 2px,
-    linear-gradient(var(--red), var(--red)) bottom right / 2px var(--s);
-  background-repeat: no-repeat;
-  transition: inset 0.2s ease;
+  content: none;
 }
 
 /* Блок статуса: «что сейчас — что дальше — когда» в три ячейки */
@@ -96,7 +173,7 @@ body {
 }
 
 .status-step {
-  background: #fff;
+  background: var(--paper);
   padding: 18px;
   display: flex;
   flex-direction: column;
@@ -138,6 +215,10 @@ body {
   color: var(--graphite);
 }
 
+.status-panel .ant-tag-processing {
+  background: #2a5bd7;
+}
+
 .status-panel .ant-tag-error {
   background: #c4201a;
 }
@@ -159,29 +240,98 @@ body {
   pointer-events: none;
 }
 
-/* Вход: левая половина — сплошная красная панель с белым логотипом */
+/* Вход: плакат на красном листе с зерном */
 .login-hero {
   --logo-ink: #fff;
-  --logo-flash: var(--graphite);
+  --logo-flash: var(--ink);
+  position: relative;
+  overflow: hidden;
   box-sizing: border-box;
   background: var(--red);
-  color: #fff;
-  border-radius: 8px;
-  padding: 40px;
+  color: var(--ink);
+  border-radius: 2px;
   min-height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 32px;
+  gap: 8px;
+  box-shadow: 8px 8px 0 var(--ink);
 }
 
 .login-hero .e1b {
-  background: var(--graphite);
+  background: var(--ink);
 }
 
 /* Уголки знака на красном — белые, иначе сливаются */
 .login-hero .e1c {
   border-color: #fff;
+}
+
+/* Вырезка из журнала: на узких экранах — отдельной полосой под логотипом, чуть повёрнута, на чёрной тени */
+.login-collage {
+  position: relative;
+  z-index: 0;
+  width: 100% !important;
+  margin: 4px 0 18px;
+  transform: rotate(-1.5deg);
+  box-shadow: 6px 6px 0 var(--ink);
+}
+
+/* На широком — справа сверху, рядом с собранным логотипом и не задевая его */
+@media (min-width: 1200px) {
+  .login-collage {
+    position: absolute;
+    right: 12px;
+    top: 24px;
+    width: 38% !important;
+    margin: 0;
+    transform: rotate(-2.5deg);
+  }
+}
+
+.ant-typography.login-title {
+  position: relative;
+  margin: 0 !important;
+  color: var(--ink) !important;
+  line-height: 0.88 !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em !important;
+  /* Три строки, как на афише: слова не рвутся */
+  white-space: pre-line;
+  overflow-wrap: normal;
+}
+
+/* Демо-учётки — отрывные талоны: пунктир линии отрыва сверху */
+.ant-card.ticket {
+  border-style: solid;
+  border-top: 2px dashed rgba(23, 22, 21, 0.35);
+}
+
+/* Коллаж шага в панели статуса */
+.status-art {
+  width: 200px;
+  flex: none;
+  transform: rotate(2deg);
+}
+
+/* Коллаж в итоге мастера — справа сверху, на телефоне скрыт */
+.wizard-result-art {
+  position: absolute;
+  right: 28px;
+  top: 18px;
+  width: 140px;
+  transform: rotate(3deg);
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .wizard-result-art {
+    display: none;
+  }
+
+  .ant-typography.wizard-result-title {
+    padding-right: 0;
+  }
 }
 
 /* Список заявок: наведённую строку отмечает красная черта слева */

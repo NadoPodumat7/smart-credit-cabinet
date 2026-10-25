@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useListMyApplications } from '@/api/generated/endpoints/applications/applications'
 import type { ApplicationSummary } from '@/api/generated/model'
 import { t } from '@/copy'
+import { Collage } from '@/shared/illustrations/Collage'
 import { formatDate, formatMonths, formatRub } from '@/shared/format'
 import { StatusTag } from '@/shared/ui/StatusTag'
 
@@ -43,7 +44,7 @@ export function ApplicationsPage() {
         })}
         locale={{
           emptyText: (
-            <Empty description={t('common.empty_applications')}>
+            <Empty image={<Collage scene="empty" style={{ width: 200, margin: '0 auto' }} />} styles={{ image: { height: 'auto' } }} description={t('common.empty_applications')}>
               <Button type="primary" onClick={() => navigate('/', { viewTransition: true })}>
                 Подобрать кредит
               </Button>

@@ -9,6 +9,8 @@ import { graphitePanel } from '@/app/theme'
 import { t } from '@/copy'
 import { statusTexts } from '@/copy/status'
 import { formatMonths, formatRub } from '@/shared/format'
+import { Collage } from '@/shared/illustrations/Collage'
+import { sceneForStatus } from '@/shared/illustrations/scenes'
 import { CountingMachine } from '@/shared/ui/CountingMachine'
 import { StatusTag } from '@/shared/ui/StatusTag'
 import { ContractSection } from './ContractSection'
@@ -72,7 +74,13 @@ function StatusCard({ application, live }: { application: Application; live: boo
               <StatusTag status={status} />
             </Space>
           </div>
-          {WORKING.has(status) && screens.sm && <CountingMachine scale={0.85} />}
+          {/* У шага есть своя сцена — коллаж; иначе, пока банк считает, крутится счётная машинка */}
+          {screens.sm && WORKING.has(status) && !sceneForStatus(status) && <CountingMachine scale={0.85} />}
+          {screens.sm && sceneForStatus(status) && (
+            <div className="status-art">
+              <Collage scene={sceneForStatus(status)!} stamp={status === 'COUNTER_OFFER' ? 'УСЛОВИЯ' : 'ОДОБРЕНО'} backdrop />
+            </div>
+          )}
         </div>
         <div
           className="status-steps"

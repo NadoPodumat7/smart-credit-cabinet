@@ -84,6 +84,8 @@ function OfferCard({
 function WhySection({ application }: { application: Application }) {
   const decision = application.decision!
   const rejected = application.status === 'REJECTED'
+  // Одобрено без замечаний и без текста LLM — объяснять нечего, пустую карточку не показываем
+  if (!decision.explanation && decision.reason_codes.length === 0) return null
 
   return (
     <Card title={t('result.why_title')} className="why-card">

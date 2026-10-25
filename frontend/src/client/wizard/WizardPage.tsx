@@ -17,6 +17,7 @@ import { useNavigate } from 'react-router-dom'
 import { graphitePanel } from '@/app/theme'
 import { calculate, useListProducts } from '@/api/generated/endpoints/products/products'
 import type { Goal } from '@/api/generated/model'
+import { Collage } from '@/shared/illustrations/Collage'
 import { t } from '@/copy'
 import { formatMonths, formatPercent, formatRub } from '@/shared/format'
 import { CountingMachine } from '@/shared/ui/CountingMachine'
@@ -105,6 +106,9 @@ function Result({ answers, onRestart }: { answers: Answers; onRestart: () => voi
   return (
     <ConfigProvider theme={graphitePanel}>
       <Card className="hud wizard-result" styles={{ body: { padding: screens.md ? 36 : 22 } }} data-testid="wizard-result">
+        <div className="wizard-result-art">
+          <Collage scene="target" backdrop />
+        </div>
         <span className="eyebrow">{product.code}</span>
         <Typography.Title level={2} className="scanin wizard-result-title">
           {t('wizard.result_title', { product: t(`product.${product.code}.name`) })}
@@ -204,6 +208,12 @@ export function WizardPage() {
       <Progress step={step} />
       {/* key по шагу: каждый вопрос въезжает заново */}
       <div key={step} className="wizard-step">
+        {/* Вырезка-цель у первого вопроса: мастер подбирает продукт */}
+        {step === 0 && screens.md && (
+          <div className="wizard-head-art">
+            <Collage scene="target" />
+          </div>
+        )}
         <Typography.Title level={1} className="wizard-title" style={{ fontSize: screens.md ? 44 : 30 }}>
           {step === 0 ? t('wizard.title') : t(`wizard.${question.key}.label`)}
         </Typography.Title>
