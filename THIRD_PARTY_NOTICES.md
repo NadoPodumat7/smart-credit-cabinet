@@ -53,6 +53,10 @@ psycopg распространяется под LGPL-3.0: используетс
 | TanStack Query (`@tanstack/react-query`) | 5.104.5 | MIT |
 | Axios | 1.20.0 | MIT |
 | Day.js | 1.11.23 | MIT |
+| Шрифт Space Grotesk (цифры, логотип) — файлы в `frontend/src/app/fonts/` | 1.1 | SIL OFL 1.1 (`OFL.txt`) |
+| Шрифт Oswald (заголовки, с кириллицей) — файлы в `frontend/src/app/fonts/` | variable, из @fontsource-variable/oswald 5.1.1 | SIL OFL 1.1 (`OFL-Oswald.txt`) |
+
+Иллюстрации-коллажи (`frontend/src/shared/illustrations/`) нарисованы командой в SVG для этого проекта; сторонних изображений и фотографий в интерфейсе нет.
 
 Транзитивные зависимости фронтенда (по `package-lock.json`): MIT, ISC, Apache-2.0, BSD-2-Clause, BSD-3-Clause, BlueOak-1.0.0, CC-BY-4.0 (данные `caniuse-lite`), Python-2.0 — все разрешают свободное использование.
 

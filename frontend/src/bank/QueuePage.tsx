@@ -3,9 +3,11 @@ import { Button, Card, Empty, Space, Table, Tag, Typography } from 'antd'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { assignApplication, getGetDossierQueryKey, useGetQueue } from '@/api/generated/endpoints/bank/bank'
-import type { ApplicationStatus, QueueItem } from '@/api/generated/model'
+import { ApplicationStatus } from '@/api/generated/model'
+import type { QueueItem } from '@/api/generated/model'
 import type { ApiError } from '@/api/errors'
 import { t } from '@/copy'
+import { Collage } from '@/shared/illustrations/Collage'
 import { useAuth } from '@/shared/auth/useAuth'
 import { formatRub } from '@/shared/format'
 import { StatusTag } from '@/shared/ui/StatusTag'
@@ -14,15 +16,19 @@ import { GradeBadge, SlaTag } from './ui'
 // Всё, что ждёт сотрудника: ручная проверка, дозапрос, ожидание источника
 const QUEUE_STATUSES: ApplicationStatus[] = ['MANUAL_REVIEW', 'INFO_REQUESTED', 'ENRICHMENT_PENDING']
 
-type Filter = 'ALL' | 'MANUAL_REVIEW' | 'INFO_REQUESTED' | 'ENRICHMENT_PENDING' | 'MINE' | 'BREACHED'
+// Все поданные заявки, включая решённые: андеррайтер открывает их досье (TS-01.7, TS-02.5, TS-05.3)
+const ALL_STATUSES = Object.values(ApplicationStatus).filter((s) => s !== 'DRAFT')
+
+type Filter = 'ALL' | 'MANUAL_REVIEW' | 'INFO_REQUESTED' | 'ENRICHMENT_PENDING' | 'MINE' | 'BREACHED' | 'EVERYTHING'
 
 const FILTERS: { key: Filter; label: string }[] = [
-  { key: 'ALL', label: 'Все' },
+  { key: 'ALL', label: 'Ждут сотрудника' },
   { key: 'MANUAL_REVIEW', label: t('status_bank.MANUAL_REVIEW') },
   { key: 'INFO_REQUESTED', label: t('status_bank.INFO_REQUESTED') },
   { key: 'ENRICHMENT_PENDING', label: t('status_bank.ENRICHMENT_PENDING') },
   { key: 'BREACHED', label: t('sla.BREACHED') },
   { key: 'MINE', label: 'Мои' },
+  { key: 'EVERYTHING', label: 'Все заявки' },
 ]
 
 export function QueuePage() {
@@ -37,6 +43,12 @@ export function QueuePage() {
     { query: { refetchInterval: 10_000 }, request: { paramsSerializer: { indexes: null } } },
   )
   const items = queue.data?.items ?? []
+  const everything = useGetQueue(
+    { status: ALL_STATUSES, limit: 100 },
+    { query: { refetchInterval: 10_000 }, request: { paramsSerializer: { indexes: null } } },
+  )
+  // Новые сверху: здесь важнее, что изменилось недавно, чем SLA
+  const allItems = [...(everything.data?.items ?? [])].sort((a, b) => b.updated_at.localeCompare(a.updated_at))
 
   const assign = useMutation<unknown, ApiError, QueueItem>({
     mutationFn: (item) => assignApplication(item.id, { version: item.version }),
@@ -48,12 +60,13 @@ export function QueuePage() {
   })
 
   const matches = (item: QueueItem, key: Filter) => {
-    if (key === 'ALL') return true
+    if (key === 'ALL' || key === 'EVERYTHING') return true
     if (key === 'MINE') return item.assignee?.user_id === session?.me.id
     if (key === 'BREACHED') return item.sla === 'BREACHED'
     return item.status === key
   }
-  const visible = items.filter((item) => matches(item, filter))
+  const source = (key: Filter) => (key === 'EVERYTHING' ? allItems : items)
+  const visible = source(filter).filter((item) => matches(item, filter))
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
@@ -64,15 +77,21 @@ export function QueuePage() {
           </Typography.Title>
           <Typography.Text type="secondary">Сначала — заявки, у которых скоро истечёт SLA</Typography.Text>
         </div>
-        <Tag color="success" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          <span className="live-dot" />
-          Обновляется сама
-        </Tag>
+        <div className="queue-head-side">
+          <Tag color="success" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <span className="live-dot" />
+            Обновляется сама
+          </Tag>
+          {/* Переговорная — вырезка в шапке рабочего места сотрудника */}
+          <div className="queue-head-art">
+            <Collage scene="boardroom" />
+          </div>
+        </div>
       </div>
 
       <div className="queue-filters" role="tablist">
         {FILTERS.map((f) => {
-          const count = items.filter((item) => matches(item, f.key)).length
+          const count = source(f.key).filter((item) => matches(item, f.key)).length
           return (
             <button
               key={f.key}
@@ -94,7 +113,7 @@ export function QueuePage() {
         <Table<QueueItem>
           className="apps-table"
           rowKey="id"
-          loading={queue.isPending}
+          loading={filter === 'EVERYTHING' ? everything.isPending : queue.isPending}
           dataSource={visible}
           pagination={false}
           scroll={{ x: 980 }}
@@ -105,7 +124,7 @@ export function QueuePage() {
           })}
           locale={{
             emptyText: (
-              <Empty description={t('common.empty_queue')} />
+              <Empty image={<Collage scene="empty" style={{ width: 160, margin: '0 auto' }} />} styles={{ image: { height: 'auto' } }} description={t('common.empty_queue')} />
             ),
           }}
           columns={[
@@ -150,7 +169,10 @@ export function QueuePage() {
                 </div>
               ),
             },
-            { title: 'SLA', dataIndex: 'sla', render: (sla: QueueItem['sla'], item) => <SlaTag sla={sla} dueAt={item.sla_due_at} /> },
+            { title: 'SLA', dataIndex: 'sla', render: (sla: QueueItem['sla'], item) =>
+                // SLA есть только у заявок, которые ждут сотрудника
+                QUEUE_STATUSES.includes(item.status) ? <SlaTag sla={sla} dueAt={item.sla_due_at} /> : null,
+            },
             {
               title: '',
               key: 'assignee',

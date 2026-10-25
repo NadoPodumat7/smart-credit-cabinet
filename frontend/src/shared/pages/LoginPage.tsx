@@ -9,6 +9,7 @@ import { useLogin } from '@/api/generated/endpoints/auth/auth'
 import type { LoginRequest } from '@/api/generated/model'
 import { homePath, isOwnArea, sessionFromToken } from '@/shared/auth/session'
 import { useAuth } from '@/shared/auth/useAuth'
+import { Collage } from '@/shared/illustrations/Collage'
 import { MoneyRainLogo } from '@/shared/layouts/Logo'
 
 interface DemoGroup {
@@ -40,7 +41,7 @@ const demoGroups: DemoGroup[] = [
   {
     title: 'Администратор',
     icon: <SafetyCertificateOutlined />,
-    accounts: [{ login: 'admin', hint: 'кредитная политика' }],
+    accounts: [{ login: 'admin', hint: 'очередь; политика — через API' }],
   },
 ]
 
@@ -81,22 +82,15 @@ export function LoginPage() {
         <Row gutter={[24, 24]} align="stretch" style={{ marginBottom: 32 }}>
           {/* Левая половина — красная панель с белым логотипом, как фирменный блок Альфы */}
           <Col xs={24} md={13}>
-            <div className="login-hero" style={{ padding: screens.md ? 40 : 24 }}>
-              <div style={{ height: screens.md ? 160 : 110, display: 'flex', alignItems: 'center' }}>
-                <MoneyRainLogo scale={screens.md ? 1.3 : 0.9} />
+            {/* Плакат: красный лист, коллаж «рост» и заголовок чёрной краской, как на афише */}
+            <div className="login-hero" style={{ padding: screens.md ? 36 : 22 }}>
+              <div style={{ height: screens.md ? 120 : 90, display: 'flex', alignItems: 'center' }}>
+                {/* Логотип собирается по кругу и в полном виде шире, чем кажется: масштаб — чтобы не залезать под вырезку */}
+                <MoneyRainLogo scale={screens.xl ? 0.8 : 0.75} />
               </div>
-              <Typography.Title
-                level={1}
-                style={{
-                  margin: 0,
-                  color: '#fff',
-                  fontSize: screens.md ? 56 : 36,
-                  lineHeight: 0.98,
-                  fontWeight: 800,
-                  letterSpacing: '-0.035em',
-                }}
-              >
-                Умный кредитный кабинет
+              <Collage scene="boardroom" className="login-collage" />
+              <Typography.Title level={1} className="login-title" style={{ fontSize: screens.md ? 80 : 50 }}>
+                {['Умный', 'кредитный', 'кабинет'].join('\n')}
               </Typography.Title>
             </div>
           </Col>
@@ -132,7 +126,7 @@ export function LoginPage() {
         <Row gutter={[16, 16]}>
           {demoGroups.map((group, index) => (
             <Col xs={24} md={8} key={group.title}>
-              <Card className="pass-card" style={{ height: '100%', animationDelay: `${index * 40}ms` }}>
+              <Card className="pass-card ticket" style={{ height: '100%', animationDelay: `${index * 40}ms` }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <div style={{ fontSize: 28, color: brand.red }}>{group.icon}</div>
                   <span className="eyebrow num">{String(index + 1).padStart(2, '0')}</span>

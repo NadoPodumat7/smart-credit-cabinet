@@ -64,7 +64,7 @@
 
 .ant-typography.wizard-hint {
   font-size: 17px;
-  color: rgba(11, 31, 53, 0.75);
+  color: rgba(23, 22, 21, 0.75);
   max-width: 720px;
 }
 
@@ -92,7 +92,7 @@
   padding: 22px;
   border-radius: 12px;
   border: 2px solid var(--line);
-  background: #fff;
+  background: var(--paper);
   color: var(--graphite);
   font: inherit;
   text-align: left;
@@ -120,7 +120,7 @@
   display: grid;
   place-items: center;
   font-size: 22px;
-  background: #f3f4f5;
+  background: var(--paper-deep);
   color: var(--graphite);
   transition: background 0.2s ease, color 0.2s ease;
 }
@@ -181,13 +181,15 @@
   gap: 12px;
   padding: 18px 22px;
   border-radius: 12px;
-  background: #fff;
+  background: var(--paper);
   border: 1px solid var(--line);
 }
 
 /* ---------- Итог ---------- */
 
 .ant-typography.wizard-result-title {
+  /* Справа — коллаж, текст до него не доходит */
+  padding-right: 170px;
   margin: 8px 0 12px;
   font-size: 40px;
   line-height: 1.05;
@@ -259,4 +261,18 @@
   .wizard-term {
     font-size: 40px;
   }
+}
+
+/* Коллаж у первого вопроса — справа, не мешает карточкам */
+.wizard-step {
+  position: relative;
+}
+
+.wizard-head-art {
+  position: absolute;
+  right: 0;
+  top: -18px;
+  width: 150px;
+  transform: rotate(4deg);
+  pointer-events: none;
 }

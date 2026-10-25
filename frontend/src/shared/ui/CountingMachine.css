@@ -74,8 +74,8 @@
   height: 36px;
   box-sizing: border-box;
   border-radius: 3px;
-  background: #fff;
-  border: 2px solid #0b1f35;
+  background: var(--paper);
+  border: 2px solid var(--ink);
   color: #ef3124;
   font-weight: 700;
   font-size: 16px;
