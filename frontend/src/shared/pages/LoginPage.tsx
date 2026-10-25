@@ -1,5 +1,5 @@
 import { BankOutlined, SafetyCertificateOutlined, ShopOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Col, Form, Input, Row, Space, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Col, Form, Grid, Input, Row, Space, Tag, Typography } from 'antd'
 import { useRef, type ReactNode } from 'react'
 import type { InputRef } from 'antd'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
@@ -9,6 +9,7 @@ import { useLogin } from '@/api/generated/endpoints/auth/auth'
 import type { LoginRequest } from '@/api/generated/model'
 import { homePath, isOwnArea, sessionFromToken } from '@/shared/auth/session'
 import { useAuth } from '@/shared/auth/useAuth'
+import { MoneyRainLogo } from '@/shared/layouts/Logo'
 
 interface DemoGroup {
   title: string
@@ -49,6 +50,7 @@ export function LoginPage() {
   const from = (useLocation().state as { from?: string } | null)?.from
   const [form] = Form.useForm<LoginRequest>()
   const passwordRef = useRef<InputRef>(null)
+  const screens = Grid.useBreakpoint()
   // Ошибку входа показываем в форме, а не всплывающим уведомлением
   const login = useLogin({ mutation: { meta: { silent: true } } })
 
@@ -75,48 +77,72 @@ export function LoginPage() {
 
   return (
     <div style={{ minHeight: '100%', display: 'grid', placeItems: 'center', padding: 16 }}>
-      <div style={{ width: '100%', maxWidth: 880 }}>
-        <Typography.Title level={1} style={{ textAlign: 'center' }}>
-          Умный кредитный кабинет
-        </Typography.Title>
-
-        <Card style={{ maxWidth: 400, margin: '0 auto 24px' }}>
-          <Form form={form} layout="vertical" requiredMark={false} onFinish={submit} disabled={login.isPending}>
-            <Form.Item name="login" label="Логин" rules={[{ required: true, message: 'Введите логин' }]}>
-              <Input autoComplete="username" autoFocus data-testid="login-input" />
-            </Form.Item>
-            <Form.Item name="password" label="Пароль" rules={[{ required: true, message: 'Введите пароль' }]}>
-              <Input.Password ref={passwordRef} autoComplete="current-password" data-testid="password-input" />
-            </Form.Item>
-            {login.error && (
-              <Alert
-                type="error"
-                showIcon
-                style={{ marginBottom: 16 }}
-                message={describeError(login.error).title}
-                description={describeError(login.error).description}
-              />
-            )}
-            <Button type="primary" htmlType="submit" block loading={login.isPending} data-testid="login-submit">
-              Войти
-            </Button>
-          </Form>
-        </Card>
+      <div style={{ width: '100%', maxWidth: 1080 }}>
+        <Row gutter={[24, 24]} align="stretch" style={{ marginBottom: 32 }}>
+          {/* Левая половина — красная панель с белым логотипом, как фирменный блок Альфы */}
+          <Col xs={24} md={13}>
+            <div className="login-hero" style={{ padding: screens.md ? 40 : 24 }}>
+              <div style={{ height: screens.md ? 160 : 110, display: 'flex', alignItems: 'center' }}>
+                <MoneyRainLogo scale={screens.md ? 1.3 : 0.9} />
+              </div>
+              <Typography.Title
+                level={1}
+                style={{
+                  margin: 0,
+                  color: '#fff',
+                  fontSize: screens.md ? 56 : 36,
+                  lineHeight: 0.98,
+                  fontWeight: 800,
+                  letterSpacing: '-0.035em',
+                }}
+              >
+                Умный кредитный кабинет
+              </Typography.Title>
+            </div>
+          </Col>
+          <Col xs={24} md={11} style={{ display: 'flex', alignItems: 'center' }}>
+            <Card className="hud" style={{ width: '100%', maxWidth: 420, margin: '0 auto' }} styles={{ body: { padding: 28 } }}>
+              <Form form={form} layout="vertical" requiredMark={false} onFinish={submit} disabled={login.isPending}>
+                <Form.Item name="login" label="Логин" rules={[{ required: true, message: 'Введите логин' }]}>
+                  <Input autoComplete="username" autoFocus data-testid="login-input" />
+                </Form.Item>
+                <Form.Item name="password" label="Пароль" rules={[{ required: true, message: 'Введите пароль' }]}>
+                  <Input.Password ref={passwordRef} autoComplete="current-password" data-testid="password-input" />
+                </Form.Item>
+                {login.error && (
+                  <Alert
+                    type="error"
+                    showIcon
+                    style={{ marginBottom: 16 }}
+                    message={describeError(login.error).title}
+                    description={describeError(login.error).description}
+                  />
+                )}
+                <Button type="primary" htmlType="submit" block loading={login.isPending} data-testid="login-submit">
+                  Войти
+                </Button>
+              </Form>
+            </Card>
+          </Col>
+        </Row>
 
         <Typography.Paragraph type="secondary" style={{ textAlign: 'center' }}>
           Демо-учётки: выберите логин, пароль — из README (по умолчанию <Typography.Text code>demo</Typography.Text>)
         </Typography.Paragraph>
         <Row gutter={[16, 16]}>
-          {demoGroups.map((group) => (
+          {demoGroups.map((group, index) => (
             <Col xs={24} md={8} key={group.title}>
-              <Card style={{ height: '100%' }}>
-                <div style={{ fontSize: 32, color: brand.red }}>{group.icon}</div>
+              <Card className="pass-card" style={{ height: '100%', animationDelay: `${index * 40}ms` }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ fontSize: 28, color: brand.red }}>{group.icon}</div>
+                  <span className="eyebrow num">{String(index + 1).padStart(2, '0')}</span>
+                </div>
                 <Typography.Title level={4}>{group.title}</Typography.Title>
-                <Space direction="vertical" size={4}>
+                <Space direction="vertical" size={6}>
                   {group.accounts.map((account) => (
-                    <Space key={account.login} size={4} wrap>
+                    <Space key={account.login} size={6} wrap>
                       <Tag
-                        style={{ cursor: 'pointer' }}
+                        className="demo-chip"
                         onClick={() => pick(account.login)}
                         data-testid={`demo-${account.login}`}
                       >
@@ -130,12 +156,6 @@ export function LoginPage() {
             </Col>
           ))}
         </Row>
-        <Alert
-          style={{ marginTop: 24 }}
-          type="info"
-          showIcon
-          message="Все компании и данные вымышленные"
-        />
       </div>
     </div>
   )

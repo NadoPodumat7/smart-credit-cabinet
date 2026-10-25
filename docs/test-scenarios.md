@@ -17,7 +17,7 @@
 
 | Сценарий | Тест API (`backend/tests/test_api.py`) | e2e в браузере |
 |---|---|---|
-| TS-01 | `test_ts01_green_full_path` | TODO (Playwright, после фронта) |
+| TS-01 | `test_ts01_green_full_path` | Вручную по шагам ниже; через API целиком — `make e2e` (коллекция Bruno) |
 | TS-02 | `test_ts02_yellow_counter_offer` | — |
 | TS-03 | `test_ts03_info_request_and_answer` | — |
 | TS-04 | `test_ts04_manual_review_with_underwriter` | — |

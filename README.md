@@ -4,7 +4,9 @@
 
 Предприниматель без финансовой экспертизы проходит путь от потребности до денег и всегда понимает, что происходит. Сотрудник банка видит заявку с полным контекстом и автоматической оценкой и принимает решение там, где автоматика не справляется.
 
-> **Статус:** в разработке. Разделы с пометкой TODO заполняют их владельцы до вс 25.10.
+## Версия для проверки
+
+Версия на дедлайн — тег [`v1.0`](https://github.com/NadoPodumat7/smart-credit-cabinet/tree/v1.0) в ветке `main`; коммиты после него к проверке не относятся. Склонировать ровно её: `git clone --branch v1.0 https://github.com/NadoPodumat7/smart-credit-cabinet.git`.
 
 ## Быстрый старт
 
@@ -201,8 +203,8 @@ uvx pre-commit install                # хуки перед коммитом
 
 | Роль | Участник |
 |---|---|
-| Капитан, Product & Delivery | TODO |
-| Backend Core | TODO |
-| Pipeline & Platform | TODO |
-| Frontend & UX | TODO |
-| Risk & AI | TODO |
+| Капитан, Product & Delivery | `wealthys7` |
+| Backend Core | Ксения Понькина |
+| Pipeline & Platform | Алёна Сережникова |
+| Frontend & UX | Алина |
+| Risk & AI | Данил |

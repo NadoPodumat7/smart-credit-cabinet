@@ -1,5 +1,6 @@
 import { isAxiosError } from 'axios'
 import { hasCopy, t } from '@/copy'
+import { formatNumber } from '@/shared/format'
 import type { FieldError, Problem, ProblemCode } from './generated/model'
 
 /**
@@ -21,8 +22,6 @@ const MONEY_PARAMS: Partial<Record<FieldError['code'], string[]>> = {
   AMOUNT_BELOW_MIN: ['min'],
   AMOUNT_ABOVE_MAX: ['max'],
 }
-
-const rub = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 })
 
 export class ApiError extends Error {
   readonly status: number
@@ -81,7 +80,7 @@ export function fieldErrorText({ code, params }: FieldError): string {
   const values: Record<string, string | number> = {}
   for (const [name, value] of Object.entries(params ?? {})) {
     if (typeof value === 'number') {
-      values[name] = MONEY_PARAMS[code]?.includes(name) ? rub.format(value) : value
+      values[name] = MONEY_PARAMS[code]?.includes(name) ? formatNumber(value) : value
     } else if (typeof value === 'string') {
       values[name] = value
     }
