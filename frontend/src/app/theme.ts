@@ -1,4 +1,4 @@
-import type { ThemeConfig } from 'antd'
+import { theme as antdTheme, type ThemeConfig } from 'antd'
 
 // Палитра в духе Альфы: красный акцент, графитовый текст, светло-серый фон
 export const brand = {
@@ -7,6 +7,21 @@ export const brand = {
   graphite: '#0b1f35',
   background: '#f3f4f5',
 } as const
+
+/** Графитовая панель на светлой странице (блок статуса, как в макете 03): белый текст, красные акценты */
+export const graphitePanel: ThemeConfig = {
+  algorithm: antdTheme.darkAlgorithm,
+  token: {
+    colorPrimary: brand.red,
+    colorBgContainer: brand.graphite,
+    colorBgBase: brand.graphite,
+    colorTextBase: '#ffffff',
+    colorBorderSecondary: 'rgba(255, 255, 255, 0.12)',
+    colorSuccess: '#0c7d3f',
+    colorWarning: '#d98a00',
+    colorError: '#c4201a',
+  },
+}
 
 export const theme: ThemeConfig = {
   token: {

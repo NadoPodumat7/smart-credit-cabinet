@@ -5,13 +5,11 @@ import { UserMenu } from './UserMenu'
 
 const items = [
   { key: '/', label: 'Подобрать кредит' },
-  { key: '/products', label: 'Продукты' },
   { key: '/applications', label: 'Мои заявки' },
 ]
 
 function selectedKey(pathname: string) {
   if (pathname.startsWith('/applications')) return '/applications'
-  if (pathname.startsWith('/products')) return '/products'
   return '/'
 }
 
@@ -24,6 +22,7 @@ export function ClientLayout() {
   return (
     <Layout style={{ minHeight: '100%' }}>
       <Layout.Header
+        className="chrome-header"
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -39,7 +38,7 @@ export function ClientLayout() {
           mode="horizontal"
           selectedKeys={[selectedKey(pathname)]}
           items={items}
-          onClick={({ key }) => navigate(key)}
+          onClick={({ key }) => navigate(key, { viewTransition: true })}
           style={{ flex: 1, minWidth: 0, borderBottom: 'none' }}
         />
         <UserMenu />
@@ -49,9 +48,6 @@ export function ClientLayout() {
           <Outlet />
         </div>
       </Layout.Content>
-      <Layout.Footer style={{ textAlign: 'center', color: '#6b7785' }}>
-        Прототип для Альфа-Хакатона 2026. Все данные синтетические.
-      </Layout.Footer>
     </Layout>
   )
 }

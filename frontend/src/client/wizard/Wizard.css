@@ -1,0 +1,262 @@
+/* Мастер «Что нужно бизнесу?» по макету 02: шаг за шагом, крупные карточки-ответы */
+
+.wizard {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.wizard-progress {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.wizard-bars {
+  flex: 1;
+  min-width: 160px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* Полоска заполняется слева направо, когда шаг пройден */
+.wizard-bar {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.wizard-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--red);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.25s ease;
+}
+
+.wizard-bar-on::after {
+  transform: scaleX(1);
+}
+
+.wizard-step {
+  animation: wizard-in 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+@keyframes wizard-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+.ant-typography.wizard-title {
+  margin: 0 0 12px;
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.ant-typography.wizard-hint {
+  font-size: 17px;
+  color: rgba(11, 31, 53, 0.75);
+  max-width: 720px;
+}
+
+.wizard-question {
+  font-weight: 600;
+  font-size: 18px;
+  margin: 8px 0 16px;
+}
+
+/* ---------- Карточки-ответы ---------- */
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.choices-3 {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
+.choice {
+  position: relative;
+  min-height: 168px;
+  padding: 22px;
+  border-radius: 12px;
+  border: 2px solid var(--line);
+  background: #fff;
+  color: var(--graphite);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.choice:hover {
+  border-color: var(--red);
+  transform: translateY(-2px);
+}
+
+.choice:focus-visible {
+  outline: 3px solid var(--red);
+  outline-offset: 2px;
+}
+
+.choice-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  background: #f3f4f5;
+  color: var(--graphite);
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.choice-label {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* Выбранная карточка — графит и красная иконка */
+.choice[aria-checked='true'] {
+  background: var(--graphite);
+  border-color: var(--red);
+  color: #fff;
+}
+
+.choice[aria-checked='true'] .choice-icon {
+  background: var(--red);
+  color: #fff;
+}
+
+/* ---------- Сумма и срок ---------- */
+
+.wizard-amount.ant-input-number-group-wrapper,
+.wizard-amount {
+  width: 100%;
+}
+
+.wizard-amount .ant-input-number-input {
+  font-family: var(--mono);
+  font-size: 40px;
+  font-weight: 700;
+  height: 72px;
+  letter-spacing: 0.02em;
+}
+
+.wizard-amount .ant-input-number-group-addon {
+  font-family: var(--mono);
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--red);
+}
+
+.wizard-term {
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 1;
+  margin-bottom: 20px;
+  color: var(--graphite);
+}
+
+/* ---------- Навигация ---------- */
+
+.wizard-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+}
+
+/* ---------- Итог ---------- */
+
+.ant-typography.wizard-result-title {
+  margin: 8px 0 12px;
+  font-size: 40px;
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.wizard-figures {
+  margin-top: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.wizard-figures > div {
+  background: var(--graphite);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wizard-figure-label {
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+.wizard-figure {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.wizard-figure-main {
+  white-space: nowrap;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #fff;
+}
+
+@media (max-width: 767px) {
+  .wizard-figures {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .wizard-figures > div:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 575px) {
+  .wizard-figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ant-typography.wizard-result-title {
+    font-size: 30px;
+  }
+
+  .wizard-amount .ant-input-number-input {
+    font-size: 28px;
+    height: 56px;
+  }
+
+  .wizard-term {
+    font-size: 40px;
+  }
+}

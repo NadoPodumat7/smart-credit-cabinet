@@ -1,28 +1,21 @@
-import { SettingOutlined, UnorderedListOutlined } from '@ant-design/icons'
+import { UnorderedListOutlined } from '@ant-design/icons'
 import { Layout, Menu } from 'antd'
-import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { useAuth } from '@/shared/auth/useAuth'
+import { Outlet, useNavigate } from 'react-router-dom'
 import { Logo } from './Logo'
 import { UserMenu } from './UserMenu'
 
 /** Кабинет сотрудника: боковое меню и широкий контент под таблицы и карточку заявки */
 export function BankLayout() {
-  const { pathname } = useLocation()
   const navigate = useNavigate()
-  const { session } = useAuth()
 
-  const items = [
-    { key: '/bank/queue', icon: <UnorderedListOutlined />, label: 'Очередь заявок' },
-    ...(session?.me.role === 'ADMIN'
-      ? [{ key: '/bank/admin/policy', icon: <SettingOutlined />, label: 'Политика' }]
-      : []),
-  ]
-  const selected = pathname.startsWith('/bank/admin') ? '/bank/admin/policy' : '/bank/queue'
+  // Политику администратор меняет через API (TS-09, PUT /admin/policy) — экрана в MVP нет
+  const items = [{ key: '/bank/queue', icon: <UnorderedListOutlined />, label: 'Очередь заявок' }]
+  const selected = '/bank/queue'
 
   return (
     <Layout style={{ minHeight: '100%' }}>
       <Layout.Sider breakpoint="lg" collapsedWidth={0} width={232}>
-        <div style={{ padding: '16px 20px' }}>
+        <div style={{ padding: '14px 20px' }}>
           <Logo to="/bank/queue" inverted />
         </div>
         <Menu
@@ -30,11 +23,12 @@ export function BankLayout() {
           mode="inline"
           selectedKeys={[selected]}
           items={items}
-          onClick={({ key }) => navigate(key)}
+          onClick={({ key }) => navigate(key, { viewTransition: true })}
         />
       </Layout.Sider>
       <Layout>
         <Layout.Header
+          className="chrome-header"
           style={{
             display: 'flex',
             alignItems: 'center',

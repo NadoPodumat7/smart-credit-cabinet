@@ -1,0 +1,145 @@
+/* E2 «Счётная машинка» в ночной версии: пачка купюр перелистывается в знаке, под ней бегут цифры */
+.e2 {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  font-family: 'Space Grotesk', sans-serif;
+  color: inherit;
+}
+
+.e2mark {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  perspective: 300px;
+}
+
+.e2c {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border: 0 solid #ef3124;
+}
+.e2c.tl {
+  left: 0;
+  top: 0;
+  border-top-width: 6px;
+  border-left-width: 6px;
+}
+.e2c.tr {
+  right: 0;
+  top: 0;
+  border-top-width: 6px;
+  border-right-width: 6px;
+}
+.e2c.bl {
+  left: 0;
+  bottom: 0;
+  border-bottom-width: 6px;
+  border-left-width: 6px;
+}
+.e2c.br {
+  right: 0;
+  bottom: 0;
+  border-bottom-width: 6px;
+  border-right-width: 6px;
+}
+
+/* Уголки дышат: машинка работает */
+.e2mark .e2c {
+  animation: e2breathe 1.2s ease-in-out infinite;
+}
+.e2c.tl {
+  --dx: -4px;
+  --dy: -4px;
+}
+.e2c.tr {
+  --dx: 4px;
+  --dy: -4px;
+}
+.e2c.bl {
+  --dx: -4px;
+  --dy: 4px;
+}
+.e2c.br {
+  --dx: 4px;
+  --dy: 4px;
+}
+
+.e2bill {
+  position: absolute;
+  left: 22px;
+  width: 64px;
+  height: 36px;
+  box-sizing: border-box;
+  border-radius: 3px;
+  background: #fff;
+  border: 2px solid #0b1f35;
+  color: #ef3124;
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 32px;
+  text-align: center;
+}
+
+.e2flip {
+  transform-origin: 50% 0;
+  animation: e2flick 0.16s linear infinite;
+}
+
+.e2digits {
+  display: flex;
+  gap: 2px;
+  font-weight: 700;
+  font-size: 20px;
+  color: inherit;
+}
+
+.e2win {
+  display: inline-block;
+  height: 24px;
+  overflow: hidden;
+}
+
+.e2col {
+  display: flex;
+  flex-direction: column;
+  animation: e2roll 0.5s linear infinite;
+}
+
+.e2col span {
+  display: block;
+  height: 24px;
+  line-height: 24px;
+}
+
+@keyframes e2flick {
+  0% {
+    transform: rotateX(0);
+    opacity: 1;
+  }
+  100% {
+    transform: rotateX(-170deg);
+    opacity: 0.2;
+  }
+}
+
+@keyframes e2roll {
+  0% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(-240px);
+  }
+}
+
+@keyframes e2breathe {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: translate(var(--dx), var(--dy));
+  }
+}
