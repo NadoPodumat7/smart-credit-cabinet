@@ -2957,7 +2957,9 @@ components:
           items: { $ref: "#/components/schemas/Offer" }
         explanation:
           type: [string, "null"]
-          description: Текст LLM (профиль ai); null — фронт собирает объяснение из шаблонов ru.json
+          description: |
+            Текст LLM (профиль ai). Появляется через несколько секунд после решения, статус при этом
+            не меняется — фронт перечитывает заявку; null — LLM выключена или ещё не ответила, текст из шаблонов ru.json
         decided_at: { type: string, format: date-time }
 
     Decision:
@@ -3008,7 +3010,7 @@ components:
           default: false
           description: true, если скоринг не выполнялся из-за стоп-фактора
         challenger:
-          description: Теневая модель, на решение не влияет (Should)
+          description: Вторая модель (scorecard v2) на тех же признаках — для сравнения, на решение не влияет
           oneOf:
             - $ref: "#/components/schemas/ScoreResult"
             - type: "null"

@@ -184,6 +184,7 @@ erDiagram
     jsonb reason_codes
     boolean skipped
     jsonb features
+    jsonb challenger
     datetime created_at
   }
   status_history {

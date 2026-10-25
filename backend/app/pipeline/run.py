@@ -10,6 +10,7 @@ import asyncio
 import logging
 import uuid
 from collections.abc import Callable
+from dataclasses import asdict
 from datetime import date, timedelta
 
 from sqlalchemy import select
@@ -22,6 +23,7 @@ from app.context import set_correlation_id
 from app.models import (
     Application,
     Contract,
+    Decision,
     Disbursement,
     ExternalCheck,
     InfoRequest,
@@ -210,6 +212,7 @@ def _score(session: Session, app: Application, _: Sources) -> None:
             reason_codes=list(result.reason_codes),
             skipped=result.skipped,
             features=features.to_dict(),
+            challenger=asdict(result.challenger) if result.challenger else None,
             created_at=utcnow(),
         )
     )
@@ -231,16 +234,44 @@ def _decide(session: Session, app: Application, _: Sources) -> None:
         params,
         answered_info_requests=[ir.what for ir in _answered(session, app.id)],
     )
-    decision = apply_decision(session, app, out, sm.Actor.system("decide"))
-    # Профиль ai: LLM пересказывает решение простым языком. Нет ответа — None, фронт берёт шаблон.
-    decision.explanation = explain(
-        out.outcome,
-        out.reason_codes,
-        out.offers,
+    apply_decision(session, app, out, sm.Actor.system("decide"))
+
+
+def explain_decision(session_factory: SessionFactory, app_id: uuid.UUID) -> None:
+    """Профиль ai: LLM пересказывает последнее автоматическое решение простым языком.
+
+    Вызывается после коммита решения и вне блокировки заявки: клиент видит решение сразу,
+    а до 25 секунд ответа модели не держат ни транзакцию, ни строку заявки. Пока объяснения
+    нет (или LLM выключена) — explanation = null, фронт собирает текст из шаблонов ru.json.
+    """
+    if not settings.llm_url:
+        return
+    with session_factory() as session:
+        decision = session.scalars(
+            select(Decision)
+            .where(Decision.application_id == app_id, Decision.is_recommendation.is_(False))
+            .order_by(Decision.decided_at.desc(), Decision.id.desc())
+        ).first()
+        if decision is None or decision.decided_by != "AUTO" or decision.explanation is not None:
+            return
+        decision_id, outcome, reasons = decision.id, decision.outcome, list(decision.reason_codes)
+        offers = list(session.scalars(select(Offer).where(Offer.decision_id == decision_id)))
+        session.expunge_all()
+    text = explain(
+        outcome,
+        reasons,
+        offers,
         llm_url=settings.llm_url,
         model=settings.llm_model,
         timeout=settings.llm_timeout_seconds,
     )
+    if text is None:
+        return
+    with session_factory() as session:
+        decision = session.get(Decision, decision_id)
+        if decision.explanation is None:
+            decision.explanation = text
+            session.commit()
 
 
 def _prepare_contract(session: Session, app: Application, _: Sources) -> None:
@@ -342,7 +373,11 @@ def run_pipeline(
                 with metrics.PIPELINE_STEP_SECONDS.labels(status).time():
                     STEPS[status](session, app, sources)
                     session.commit()
-                continue
+        if status in STEPS:
+            # Блокировка уже снята (сессия закрыта) — можно идти в LLM.
+            if status == S.DECISION:
+                explain_decision(session_factory, app_id)
+            continue
         if status in EXTERNAL_STEPS:
             with metrics.PIPELINE_STEP_SECONDS.labels(status).time():
                 EXTERNAL_STEPS[status](session_factory, app_id, sources)
