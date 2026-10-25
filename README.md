@@ -32,7 +32,7 @@ docker compose up -d --build --wait
 
 Остальные команды — `make help`.
 
-Публичный стенд: TODO — адрес появится после выкатки (до 31.10.2026). Как устроен и как выкатить — [`deploy/README.md`](deploy/README.md).
+Публичный стенд: **https://109.172.90.226.sslip.io** — кабинеты (демо-учётки те же, что локально), [`/docs`](https://109.172.90.226.sslip.io/docs) — Swagger API. Как устроен и как выкатить — [`deploy/README.md`](deploy/README.md).
 
 ## Требования к окружению
 
