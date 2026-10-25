@@ -203,8 +203,8 @@ uvx pre-commit install                # хуки перед коммитом
 
 | Роль | Участник |
 |---|---|
-| Капитан, Product & Delivery | `wealthys7` |
+| Капитан, Product & Delivery | Дилноза Азизова |
 | Backend Core | Ксения Понькина |
 | Pipeline & Platform | Алёна Сережникова |
-| Frontend & UX | Алина |
-| Risk & AI | Данил |
+| Frontend & UX | Алина Беломестова |
+| Risk & AI | Данил Хамитов |
