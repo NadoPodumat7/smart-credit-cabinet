@@ -13,7 +13,7 @@ export function BankLayout() {
 
   const items = [
     { key: '/bank/queue', icon: <UnorderedListOutlined />, label: 'Очередь заявок' },
-    ...(session?.role === 'ADMIN'
+    ...(session?.me.role === 'ADMIN'
       ? [{ key: '/bank/admin/policy', icon: <SettingOutlined />, label: 'Политика' }]
       : []),
   ]

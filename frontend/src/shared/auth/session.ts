@@ -1,20 +1,30 @@
-// Сессия-заглушка до Keycloak/JWT от Platform (пт). Потом сюда ляжет токен,
-// а роль, организацию и имя будем брать из GET /me.
+// Сессия: JWT от POST /auth/login и профиль из GET /me (решение «JWT внутри API» — docs/backend-decisions.md).
+// Права проверяет бэкенд; роль здесь нужна только чтобы выбрать кабинет и меню.
 
-export type Role = 'CLIENT' | 'UNDERWRITER' | 'ADMIN'
+import type { Me, Token, UserRole } from '@/api/generated/model'
+
+export type Role = UserRole
 
 export interface Session {
-  role: Role
-  displayName: string
-  token?: string
+  token: string
+  /** Момент истечения токена, мс с эпохи */
+  expiresAt: number
+  me: Me
 }
 
 const KEY = 'scc.session'
 
+export function sessionFromToken(token: Token): Session {
+  return { token: token.access_token, expiresAt: Date.now() + token.expires_in * 1000, me: token.me }
+}
+
 export function readSession(): Session | null {
   try {
     const raw = localStorage.getItem(KEY)
-    return raw ? (JSON.parse(raw) as Session) : null
+    const session = raw ? (JSON.parse(raw) as Partial<Session>) : null
+    // Сессия старого формата (заглушка без токена) или просроченный токен — входим заново
+    if (!session?.token || !session.me || !session.expiresAt || session.expiresAt <= Date.now()) return null
+    return session as Session
   } catch {
     return null
   }

@@ -7,7 +7,7 @@ function HomeButton() {
   const navigate = useNavigate()
   const { session } = useAuth()
   return (
-    <Button type="primary" onClick={() => navigate(session ? homePath(session.role) : '/login')}>
+    <Button type="primary" onClick={() => navigate(session ? homePath(session.me.role) : '/login')}>
       На главную
     </Button>
   )

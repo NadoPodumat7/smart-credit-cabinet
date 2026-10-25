@@ -2,7 +2,7 @@
 
 Кабинет клиента и кабинет сотрудника. Владелец — Frontend & UX. План работ — `docs/frontend-plan.md`.
 
-Стек: React 19, TypeScript, Vite, Ant Design 5, TanStack Query, React Router 7, axios. Клиент API будет генерироваться из `backend/openapi.yaml` (orval).
+Стек: React 19, TypeScript, Vite, Ant Design 5, TanStack Query, React Router 7, axios. Типы и хуки React Query генерируются из `backend/openapi.yaml` (orval).
 
 ## Запуск
 
@@ -22,13 +22,14 @@ npm run dev        # http://localhost:5173
 | `npm run build` | Проверка типов и сборка в `dist/` |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | Только проверка типов |
+| `npm run api` | Перегенерировать `src/api/generated/` из `backend/openapi.yaml` |
 
 ## Структура `src/`
 
 | Каталог | Что внутри |
 |---|---|
 | `app/` | Провайдеры, роутер, тема |
-| `api/` | HTTP-клиент, ошибки problem+json, QueryClient; позже — сгенерированный клиент |
+| `api/` | HTTP-клиент, ошибки problem+json, QueryClient, поток событий заявки (SSE); `generated/` — клиент из OpenAPI, руками не правим |
 | `copy/` | `t(key)` поверх `copy/ru.json` из корня репозитория; если текста нет, выводит ключ |
 | `shared/` | Сессия и проверка ролей, layouts, общие страницы и компоненты |
 | `client/` | Кабинет клиента |
@@ -38,14 +39,18 @@ npm run dev        # http://localhost:5173
 
 | Роут | Экран | Роли |
 |---|---|---|
-| `/login` | Демо-вход с выбором роли | все |
+| `/login` | Вход по логину и паролю, подсказки демо-учёток | все |
 | `/` | Мастер «Что нужно бизнесу?» | CLIENT |
 | `/products` | Каталог с калькулятором | CLIENT |
 | `/applications`, `/applications/new`, `/applications/:id/edit`, `/applications/:id` | Заявки, анкета, трекер | CLIENT |
 | `/bank/queue`, `/bank/applications/:id` | Очередь и карточка заявки | UNDERWRITER, ADMIN |
 | `/bank/admin/policy` | Пороги политики | ADMIN |
 
-Вход пока заглушка: роль хранится в `localStorage`. Когда Platform поднимет Keycloak или JWT, роль и организация будут приходить из `GET /me`.
+Вход — `POST /auth/login`: JWT и профиль `me` (роль, роль в организации, компания) хранятся в `localStorage` до истечения токена. После перезагрузки профиль обновляется из `GET /me`; на 401 сессия сбрасывается и открывается `/login`.
 
-Когда появится `package-lock.json`, CI сам включит сборку фронта (`npm ci`, `npm run lint`, `npm run build`).
+Клиент API: после изменения контракта — `npm run api`, результат коммитим (сборка в Docker не видит `backend/`). Все запросы идут через `apiRequest` из `src/api/http.ts`, ошибки приходят как `ApiError`, тексты — `copy/ru.json → errors.{code}`.
+
+Статус заявки обновляется через SSE `GET /applications/{id}/events?access_token=…` (`useLiveApplication`); если поток недоступен — опрос раз в 10 с. После решения заявка перечитывается ещё до 35 с, пока не придёт LLM-объяснение.
+
+CI собирает фронт: `npm ci`, `npm run lint`, `npm run build`.
 В compose фронт собирается `frontend/Dockerfile` (контекст — корень репозитория, ради `copy/`) и раздаётся nginx на http://localhost:3000. `frontend/nginx.conf` проксирует `/api/*` в сервис api со снятием префикса, как Vite в dev, и не буферизует SSE.

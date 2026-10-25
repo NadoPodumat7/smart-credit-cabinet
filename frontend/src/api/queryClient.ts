@@ -14,7 +14,8 @@ declare module '@tanstack/react-query' {
 
 function handleError(error: unknown, silent?: boolean) {
   const apiError = toApiError(error)
-  if (apiError.status === 401) {
+  // Неверный пароль — тоже 401, но это ошибка формы входа, а не истёкшая сессия
+  if (apiError.status === 401 && apiError.code !== 'INVALID_CREDENTIALS') {
     clearSession()
     window.location.assign('/login')
     return

@@ -8,9 +8,9 @@ export function RequireRole({ roles }: { roles: Role[] }) {
   const { pathname } = useLocation()
 
   if (!session) return <Navigate to="/login" replace state={{ from: pathname }} />
-  if (!roles.includes(session.role)) {
+  if (!roles.includes(session.me.role)) {
     // Главная чужого кабинета — не ошибка, просто ведём в свой
-    return <Navigate to={pathname === '/' ? homePath(session.role) : '/403'} replace />
+    return <Navigate to={pathname === '/' ? homePath(session.me.role) : '/403'} replace />
   }
   return <Outlet />
 }

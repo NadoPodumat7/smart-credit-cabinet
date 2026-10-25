@@ -1,17 +1,28 @@
 import { isAxiosError } from 'axios'
+import { hasCopy, t } from '@/copy'
+import type { FieldError, Problem, ProblemCode } from './generated/model'
 
-/** Тело ошибки по RFC 9457 (application/problem+json), формат согласуем с Backend Core. */
-export interface ProblemDetails {
-  type?: string
-  title?: string
-  status?: number
-  detail?: string
-  /** Машиночитаемый код ошибки, например APPLICATION_VERSION_CONFLICT */
-  code?: string
-  /** Ошибки по полям формы для 422 */
-  errors?: { field: string; message: string }[]
-  correlation_id?: string
+/**
+ * Тело ошибки по RFC 9457 (application/problem+json), схема Problem из backend/openapi.yaml.
+ * Поля необязательные: без ответа сервера или от nginx (502, HTML) тела по контракту нет.
+ */
+export type ProblemDetails = Partial<Problem>
+
+// Без кода в теле (обрыв связи, ответ nginx) код выводим из HTTP-статуса
+const CODE_BY_STATUS: Record<number, ProblemCode> = {
+  401: 'UNAUTHORIZED',
+  403: 'FORBIDDEN',
+  404: 'NOT_FOUND',
+  413: 'PAYLOAD_TOO_LARGE',
 }
+
+// Плейсхолдеры с деньгами: в ru.json перед ними уже стоит «₽», здесь только разряды
+const MONEY_PARAMS: Partial<Record<FieldError['code'], string[]>> = {
+  AMOUNT_BELOW_MIN: ['min'],
+  AMOUNT_ABOVE_MAX: ['max'],
+}
+
+const rub = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 })
 
 export class ApiError extends Error {
   readonly status: number
@@ -32,13 +43,23 @@ export class ApiError extends Error {
     return this.status === 409
   }
 
+  /** Ошибки полей формы. 422 бывает и без них — IDEMPOTENCY_KEY_REUSED */
   get isValidation() {
-    return this.status === 422
+    return this.code === 'VALIDATION_ERROR'
   }
 
-  /** Ошибки по полям в формате Form.setFields из antd */
+  /** Машинный код из тела или по HTTP-статусу */
+  get code(): ProblemCode {
+    if (this.problem.code) return this.problem.code
+    return CODE_BY_STATUS[this.status] ?? (this.status >= 500 ? 'INTERNAL_ERROR' : 'HTTP_ERROR')
+  }
+
+  /** Ошибки по полям в формате Form.setFields из antd: `collateral.0.type` → ['collateral', 0, 'type'] */
   get fieldErrors() {
-    return (this.problem.errors ?? []).map((e) => ({ name: e.field.split('.'), errors: [e.message] }))
+    return (this.problem.errors ?? []).map((e) => ({
+      name: e.field.split('.').map((part) => (/^\d+$/.test(part) ? Number(part) : part)),
+      errors: [fieldErrorText(e)],
+    }))
   }
 }
 
@@ -54,34 +75,32 @@ export function toApiError(error: unknown): ApiError {
   return new ApiError(-1, { title: error instanceof Error ? error.message : 'Неизвестная ошибка' })
 }
 
-/** Понятный пользователю текст. Тексты потом переедут в copy/ru.json. */
-export function describeError(error: ApiError): { title: string; description?: string } {
-  const detail = error.problem.detail
-  switch (true) {
-    case error.isNetwork:
-      return {
-        title: 'Нет связи с сервером',
-        description: 'Проверьте интернет и попробуйте ещё раз. Введённые данные не потеряются.',
-      }
-    case error.status === 401:
-      return { title: 'Сессия закончилась', description: 'Войдите снова.' }
-    case error.status === 403:
-      return { title: 'Нет доступа', description: 'У вашей роли нет прав на это действие.' }
-    case error.status === 404:
-      return { title: 'Не нашли', description: detail ?? 'Возможно, объект удалён или ссылка устарела.' }
-    case error.isConflict:
-      return {
-        title: 'Данные уже изменились',
-        description: detail ?? 'Пока вы работали, заявку обновили. Обновите страницу и повторите действие.',
-      }
-    case error.isValidation:
-      return { title: 'Проверьте поля формы', description: detail }
-    case error.status >= 500:
-      return {
-        title: 'Сервис временно недоступен',
-        description: 'Мы уже видим ошибку. Попробуйте через минуту.',
-      }
-    default:
-      return { title: error.problem.title ?? 'Что-то пошло не так', description: detail }
+/** Текст ошибки поля: copy/ru.json → errors.{code} с подстановкой params */
+export function fieldErrorText({ code, params }: FieldError): string {
+  if (!hasCopy(`errors.${code}`)) return t('errors.INVALID_FORMAT')
+  const values: Record<string, string | number> = {}
+  for (const [name, value] of Object.entries(params ?? {})) {
+    if (typeof value === 'number') {
+      values[name] = MONEY_PARAMS[code]?.includes(name) ? rub.format(value) : value
+    } else if (typeof value === 'string') {
+      values[name] = value
+    }
   }
+  return t(`errors.${code}`, values)
+}
+
+/** Понятный пользователю текст: copy/ru.json → errors.{code} */
+export function describeError(error: ApiError): { title: string; description?: string } {
+  if (error.isNetwork) {
+    // Кода нет: до сервера запрос не дошёл
+    return {
+      title: 'Нет связи с сервером',
+      description: 'Проверьте интернет и попробуйте ещё раз. Введённые данные не потеряются.',
+    }
+  }
+  const { code } = error
+  const title = hasCopy(`errors.${code}`) ? t(`errors.${code}`) : t('errors.HTTP_ERROR')
+  // По correlation_id поддержка найдёт запрос в логах
+  const id = error.problem.correlation_id
+  return { title, description: id && error.status >= 500 ? `Код обращения: ${id}` : undefined }
 }
