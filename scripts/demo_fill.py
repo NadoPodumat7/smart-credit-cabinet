@@ -82,15 +82,17 @@ DEMO = [
 
 
 def call(api: str, method: str, path: str, body: dict | None = None, token: str | None = None) -> dict | list:
-    request = urllib.request.Request(api + path, method=method, data=json.dumps(body).encode() if body else None)
+    data = json.dumps(body).encode() if body else None
+    request = urllib.request.Request(api + path, method=method, data=data)  # noqa: S310 — схема проверена в main
     request.add_header("Content-Type", "application/json")
     if token:
         request.add_header("Authorization", f"Bearer {token}")
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
             return json.load(response)
     except urllib.error.HTTPError as exc:
-        raise SystemExit(f"{method} {path}: HTTP {exc.code} {exc.read().decode(errors='replace')[:300]}") from exc
+        detail = exc.read().decode(errors="replace")[:300]
+        raise SystemExit(f"{method} {path}: HTTP {exc.code} {detail}") from exc
 
 
 def fill(api: str) -> None:
@@ -99,7 +101,7 @@ def fill(api: str) -> None:
         token = call(api, "POST", "/auth/login", {"login": login, "password": PASSWORD})["access_token"]
         existing = call(api, "GET", "/applications", token=token)
         if existing:
-            print(f"{login}: заявки уже есть ({len(existing)}), пропускаю — для чистого стенда make stand-reset")
+            print(f"{login}: заявки уже есть ({len(existing)}), пропускаю — чистый стенд: make stand-reset")
             continue
         app = call(api, "POST", "/applications", {**form, "consents": CONSENTS}, token)
         app = call(api, "POST", f"/applications/{app['id']}/submit", {"version": app["version"]}, token)
@@ -124,4 +126,7 @@ def fill(api: str) -> None:
 
 
 if __name__ == "__main__":
-    fill((sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000").rstrip("/"))
+    api_url = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000").rstrip("/")
+    if not api_url.startswith(("http://", "https://")):
+        raise SystemExit(f"API_URL должен начинаться с http:// или https://: {api_url!r}")
+    fill(api_url)
