@@ -17,6 +17,14 @@ echo "==> 1/2 Сброс данных на $HOST"
 ssh -o ServerAliveInterval=30 "$TARGET" "cd ~/$APP && sudo $COMPOSE down && sudo docker volume rm ${APP}_pgdata && sudo $COMPOSE up -d --wait --wait-timeout 300"
 
 echo "==> 2/2 Демо-заявки"
+# Со STAND_LLM=on модель сначала загружается в память, иначе первое объяснение не успевает в таймаут.
+# ssh -n: без закрытого stdin `ollama run` ждёт ввода и не завершается
+LLM_FLAG=""
+if ssh "$TARGET" "grep -q '^COMPOSE_PROFILES=ai' ~/$APP/.env"; then
+	LLM_FLAG="--llm"
+	ssh -n "$TARGET" "cd ~/$APP && sudo $COMPOSE exec -T ollama ollama run \$(grep '^LLM_MODEL=' .env | cut -d= -f2- | grep . || echo qwen3:4b-instruct-2507-q4_K_M) ok >/dev/null"
+	echo "Модель LLM загружена"
+fi
 # Скрипт выполняется на ВМ против api на 127.0.0.1 — без зависимости от Python и TLS на ноутбуке
-ssh "$TARGET" "python3 - http://127.0.0.1:8000" < scripts/demo_fill.py
+ssh "$TARGET" "python3 - http://127.0.0.1:8000 $LLM_FLAG" < scripts/demo_fill.py
 echo "Готово: https://$SITE — client.green без заявок (для TS-01), у остальных — по заявке"

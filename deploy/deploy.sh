@@ -5,7 +5,8 @@
 #
 # На ВМ уходит закоммиченное состояние (git archive $REF), а не рабочая копия.
 # Секреты (пароль БД, JWT_SECRET) генерируются на ВМ один раз и лежат только там: ~/stand.env.
-# Переменные: REF — что выкатывать (по умолчанию HEAD), SITE_ADDRESS — адрес стенда (по умолчанию <IP>.sslip.io).
+# Переменные: REF — что выкатывать (по умолчанию HEAD), SITE_ADDRESS — адрес стенда (по умолчанию <IP>.sslip.io),
+# STAND_LLM=on|off — включить или выключить LLM-объяснение (профиль ai, нужно 8 ГБ RAM); без неё — как было.
 set -euo pipefail
 
 TARGET=${1:?"Использование: deploy/deploy.sh <логин>@<IP ВМ>"}
@@ -41,7 +42,7 @@ echo "==> 2/4 Код $(git rev-parse --short "$REF") на ВМ"
 git archive --format=tar "$REF" | ssh_vm "set -e; rm -rf ~/$APP.new; mkdir ~/$APP.new; tar -x -C ~/$APP.new; rm -rf ~/$APP; mv ~/$APP.new ~/$APP"
 
 echo "==> 3/4 Окружение стенда ($SITE)"
-ssh_vm "SITE='$SITE' APP='$APP' bash -s" <<'EOF'
+ssh_vm "SITE='$SITE' APP='$APP' STAND_LLM='${STAND_LLM:-}' bash -s" <<'EOF'
 set -euo pipefail
 cd ~/"$APP"
 if [ ! -f ~/stand.env ]; then
@@ -56,11 +57,20 @@ if grep -q '^SITE_ADDRESS=' ~/stand.env; then
 else
 	printf '\n# Адрес публичного стенда для Caddy\nSITE_ADDRESS=%s\n' "$SITE" >> ~/stand.env
 fi
+# LLM на CPU отвечает до минуты, и всё это время воркер занят — поэтому два воркера и таймаут с запасом
+# (меньше аренды outbox-задания в 120 с). COMPOSE_PROFILES из .env подхватывают и stand-reset, и ручной compose.
+set_env() { sed -i "/^$1=/d" ~/stand.env; [ -z "$2" ] || echo "$1=$2" >> ~/stand.env; }
+case "$STAND_LLM" in
+	on) set_env COMPOSE_PROFILES ai; set_env LLM_URL http://ollama:11434; set_env LLM_TIMEOUT_SECONDS 75; set_env WORKER_REPLICAS 2 ;;
+	off) set_env COMPOSE_PROFILES ""; set_env LLM_URL ""; set_env LLM_TIMEOUT_SECONDS ""; set_env WORKER_REPLICAS "" ;;
+esac
 cp ~/stand.env .env
 EOF
 
 echo "==> 4/4 Сборка и запуск (первый раз на 2 vCPU — 5–10 минут)"
-ssh_vm "cd ~/$APP && sudo $COMPOSE up -d --build --wait --wait-timeout 900 && sudo $COMPOSE ps --format '{{.Service}}: {{.Status}}'"
+ssh_vm "cd ~/$APP && sudo $COMPOSE up -d --build --wait --wait-timeout 900 --remove-orphans && sudo $COMPOSE ps --format '{{.Service}}: {{.Status}}'"
+# Профиль ai: модель (~2,5 ГБ) качается один раз в том ollama_models, повторный pull только сверяет
+ssh_vm "cd ~/$APP && if grep -q '^COMPOSE_PROFILES=ai' .env; then sudo $COMPOSE exec -T ollama ollama pull \$(grep '^LLM_MODEL=' .env | cut -d= -f2- | grep . || echo qwen3:4b-instruct-2507-q4_K_M) >/dev/null && echo 'Модель LLM готова'; fi"
 
 echo "==> Проверка https://$SITE"
 for _ in $(seq 1 30); do
