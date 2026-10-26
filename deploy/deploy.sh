@@ -70,7 +70,7 @@ EOF
 echo "==> 4/4 Сборка и запуск (первый раз на 2 vCPU — 5–10 минут)"
 ssh_vm "cd ~/$APP && sudo $COMPOSE up -d --build --wait --wait-timeout 900 --remove-orphans && sudo $COMPOSE ps --format '{{.Service}}: {{.Status}}'"
 # Профиль ai: модель (~2,5 ГБ) качается один раз в том ollama_models, повторный pull только сверяет
-ssh_vm "cd ~/$APP && if grep -q '^COMPOSE_PROFILES=ai' .env; then sudo $COMPOSE exec -T ollama ollama pull \$(grep '^LLM_MODEL=' .env | cut -d= -f2- | grep . || echo qwen3:4b-instruct-2507-q4_K_M) | tail -1; fi"
+ssh_vm "cd ~/$APP && if grep -q '^COMPOSE_PROFILES=ai' .env; then sudo $COMPOSE exec -T ollama ollama pull \$(grep '^LLM_MODEL=' .env | cut -d= -f2- | grep . || echo qwen3:4b-instruct-2507-q4_K_M) >/dev/null && echo 'Модель LLM готова'; fi"
 
 echo "==> Проверка https://$SITE"
 for _ in $(seq 1 30); do

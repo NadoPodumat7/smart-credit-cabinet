@@ -23,6 +23,8 @@ COPY risk/ /srv/risk/
 COPY policy/ /srv/policy/
 COPY shared/ /srv/shared/
 COPY data/ /srv/data/
+# Тексты причин и шагов: risk/explain.py собирает из них факты для LLM-объяснения
+COPY copy/ /srv/copy/
 
 RUN useradd --system --uid 10001 app
 USER app
