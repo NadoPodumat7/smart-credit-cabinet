@@ -21,6 +21,12 @@ services:
 
   worker:
     <<: *restart
+    # STAND_LLM=on ставит 2: пока один воркер ждёт LLM, второй ведёт остальные заявки
+    deploy:
+      replicas: ${WORKER_REPLICAS:-1}
+
+  ollama:
+    <<: *restart
 
   frontend:
     <<: *restart

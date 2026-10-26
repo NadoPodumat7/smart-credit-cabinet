@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 
 PASSWORD = os.getenv("DEMO_PASSWORD", "demo")
-TIMEOUT_SECONDS = 120
+TIMEOUT_SECONDS = 300  # со STAND_LLM=on воркеры ждут ответа модели до 75 с
 CONSENTS = {"bki": {"given": True}, "pd": {"given": True}}
 
 DEMO = [
