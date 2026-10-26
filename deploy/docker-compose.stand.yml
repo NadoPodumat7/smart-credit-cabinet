@@ -27,6 +27,9 @@ services:
 
   ollama:
     <<: *restart
+    environment:
+      # Модель держится в памяти постоянно: загрузка на CPU — ещё ~20 с к первому ответу после простоя
+      OLLAMA_KEEP_ALIVE: "-1"
 
   frontend:
     <<: *restart
